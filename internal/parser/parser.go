@@ -50,7 +50,6 @@ type ClassDef struct {
 	Properties  []PropertyDef
 	Methods     []MethodDef
 	Constants   []ConstantDef
-	Attributes  []AttributeDef
 	IsAbstract  bool
 	IsFinal     bool
 	IsReadonly  bool
@@ -75,7 +74,6 @@ type InterfaceDef struct {
 	Methods    []MethodDef
 	Properties []PropertyDef
 	Constants  []ConstantDef
-	Attributes []AttributeDef
 	DocComment string
 	Line       int
 	EndLine    int
@@ -89,7 +87,6 @@ type TraitDef struct {
 	Methods     []MethodDef
 	Traits      []string
 	Constants   []ConstantDef
-	Attributes  []AttributeDef
 	TraitUseDoc string // docblocks above the trait `use` statements in the body
 	TraitRules  TraitAdaptations
 	DocComment  string
@@ -108,7 +105,6 @@ type EnumDef struct {
 	Constants   []ConstantDef
 	Traits      []string
 	Implements  []string
-	Attributes  []AttributeDef
 	DocComment  string
 	TraitUseDoc string // docblocks above the trait `use` statements in the body
 	TraitRules  TraitAdaptations
@@ -119,13 +115,11 @@ type EnumDef struct {
 type EnumCase struct {
 	Name       string
 	Value      string
-	Attributes []AttributeDef
 	DocComment string
 	Line       int
 }
 
 type FunctionDef struct {
-	Attributes []AttributeDef
 	Name       string
 	FullName   string
 	Namespace  *NamespaceNode
@@ -138,7 +132,6 @@ type FunctionDef struct {
 }
 
 type MethodDef struct {
-	Attributes []AttributeDef
 	Name       string
 	Params     []ParamDef
 	ReturnType string
@@ -165,7 +158,6 @@ type PropertyDef struct {
 	IsReadonly    bool
 	HasDefault    bool
 	Hooks         []PropertyHook // PHP 8.4 property hooks (get/set accessors)
-	Attributes    []AttributeDef
 	Line          int
 	DocComment    string
 }
@@ -183,7 +175,6 @@ type ParamDef struct {
 	SetVisibility string
 	DefaultValue  string
 	Hooks         []PropertyHook
-	Attributes    []AttributeDef
 	DocComment    string
 	Line          int
 }
@@ -193,7 +184,6 @@ type ConstantDef struct {
 	Value      string
 	Type       string
 	Visibility string
-	Attributes []AttributeDef
 	DocComment string
 	Line       int
 	Namespace  *NamespaceNode
@@ -202,12 +192,6 @@ type ConstantDef struct {
 type VariableDef struct {
 	Name string
 	Type string
-	Line int
-}
-
-type AttributeDef struct {
-	Name string
-	Args []string
 	Line int
 }
 
@@ -823,11 +807,10 @@ func parseStructure(tokens []Token, result *ParseResult) {
 }
 
 type structParser struct {
-	tokens     []Token
-	pos        int
-	result     *ParseResult
-	attributes []AttributeDef // read, waiting for the declaration they belong to
-	enumCases  *[]EnumCase    // where the enum body being parsed collects its cases
+	tokens    []Token
+	pos       int
+	result    *ParseResult
+	enumCases *[]EnumCase // where the enum body being parsed collects its cases
 	// traitUseDocs collects the docblocks above trait `use` statements in the
 	// class body being parsed, where @use gives the trait's type arguments.
 	traitUseDocs []string
@@ -968,7 +951,7 @@ func (p *structParser) parse() {
 			p.advance()
 			continue
 		case TokenHash:
-			p.attributes = append(p.attributes, p.parseAttributeGroup()...)
+			p.skipAttributeGroup()
 			continue
 		case TokenNamespace:
 			if !IsNamespaceDeclaration(p.tokens, p.pos) {
@@ -1009,7 +992,6 @@ func (p *structParser) parse() {
 			p.advance()
 		}
 		lastDocComment = ""
-		p.attributes = nil
 		// Safety: ensure forward progress to prevent infinite loops on malformed input
 		if p.pos == startPos {
 			p.advance()
@@ -1017,40 +999,9 @@ func (p *structParser) parse() {
 	}
 }
 
-// parseAttributeGroup reads a PHP 8 `#[A, B(1, 'x')]` group.
-func (p *structParser) parseAttributeGroup() []AttributeDef {
-	if p.peek().Kind != TokenHash {
-		return nil
-	}
-	p.advance() // #
-	if p.peek().Kind != TokenOpenBracket {
-		return nil
-	}
-	p.advance() // [
-	var attrs []AttributeDef
-	for p.peek().Kind != TokenEOF {
-		switch p.peek().Kind {
-		case TokenCloseBracket:
-			p.advance()
-			return attrs
-		case TokenComma:
-			p.advance()
-			continue
-		}
-		attr := AttributeDef{Line: p.peek().Line, Name: p.readTypeName()}
-		if attr.Name == "" {
-			p.skipToAttributeGroupEnd()
-			return attrs
-		}
-		if p.peek().Kind == TokenOpenParen {
-			attr.Args = p.readAttributeArgs()
-		}
-		attrs = append(attrs, attr)
-	}
-	return attrs
-}
-
-func (p *structParser) skipToAttributeGroupEnd() {
+func (p *structParser) skipAttributeGroup() {
+	p.advance()
+	p.advance()
 	depth := 1
 	for depth > 0 && p.peek().Kind != TokenEOF {
 		switch p.peek().Kind {
@@ -1061,37 +1012,6 @@ func (p *structParser) skipToAttributeGroupEnd() {
 		}
 		p.advance()
 	}
-}
-
-// readAttributeArgs returns each argument of an attribute as it's written.
-func (p *structParser) readAttributeArgs() []string {
-	p.advance() // (
-	var args []string
-	start, depth := p.pos, 0
-	for p.peek().Kind != TokenEOF {
-		switch p.peek().Kind {
-		case TokenOpenParen, TokenOpenBracket:
-			depth++
-		case TokenCloseBracket:
-			depth--
-		case TokenCloseParen:
-			if depth == 0 {
-				if p.pos > start {
-					args = append(args, tokensText(p.tokens[start:p.pos]))
-				}
-				p.advance()
-				return args
-			}
-			depth--
-		case TokenComma:
-			if depth == 0 {
-				args = append(args, tokensText(p.tokens[start:p.pos]))
-				start = p.pos + 1
-			}
-		}
-		p.advance()
-	}
-	return args
 }
 
 // tokensText joins tokens back into source text, spacing out only the words
@@ -1108,12 +1028,6 @@ func tokensText(tokens []Token) string {
 		prevWord = isWord
 	}
 	return b.String()
-}
-
-func (p *structParser) takeAttributes() []AttributeDef {
-	attrs := p.attributes
-	p.attributes = nil
-	return attrs
 }
 
 func (p *structParser) enterNamespace(ns *NamespaceNode) {
@@ -1241,7 +1155,7 @@ func (p *structParser) addUse(fullName, alias, kind string, start Token) {
 }
 
 func (p *structParser) parseClass(docComment string) {
-	cls := ClassDef{Namespace: p.namespace, DocComment: docComment, Attributes: p.takeAttributes()}
+	cls := ClassDef{Namespace: p.namespace, DocComment: docComment}
 	for {
 		switch p.peek().Kind {
 		case TokenAbstract:
@@ -1301,7 +1215,7 @@ afterMod:
 
 func (p *structParser) parseInterface(docComment string) {
 	p.advance()
-	iface := InterfaceDef{Namespace: p.namespace, Attributes: p.takeAttributes(), DocComment: docComment}
+	iface := InterfaceDef{Namespace: p.namespace, DocComment: docComment}
 	if t, ok := p.expect(TokenIdentifier); ok {
 		iface.Name = t.Value
 		iface.Line = t.Line
@@ -1332,7 +1246,7 @@ func (p *structParser) parseInterface(docComment string) {
 
 func (p *structParser) parseTrait(docComment string) {
 	p.advance()
-	trait := TraitDef{Namespace: p.namespace, Attributes: p.takeAttributes(), DocComment: docComment}
+	trait := TraitDef{Namespace: p.namespace, DocComment: docComment}
 	if t, ok := p.expect(TokenIdentifier); ok {
 		trait.Name = t.Value
 		trait.Line = t.Line
@@ -1348,7 +1262,7 @@ func (p *structParser) parseTrait(docComment string) {
 
 func (p *structParser) parseEnum(docComment string) {
 	p.advance()
-	e := EnumDef{Namespace: p.namespace, DocComment: docComment, Attributes: p.takeAttributes()}
+	e := EnumDef{Namespace: p.namespace, DocComment: docComment}
 	if t, ok := p.expect(TokenIdentifier); ok {
 		e.Name = t.Value
 		e.Line = t.Line
@@ -1385,7 +1299,7 @@ func (p *structParser) parseEnum(docComment string) {
 
 func (p *structParser) parseFunction(docComment string) {
 	p.advance()
-	fn := FunctionDef{Namespace: p.namespace, DocComment: docComment, Attributes: p.takeAttributes()}
+	fn := FunctionDef{Namespace: p.namespace, DocComment: docComment}
 	// By-reference function: function &get()
 	if p.peek().Kind == TokenAmpersand {
 		p.advance()
@@ -1475,7 +1389,6 @@ func (p *structParser) parseConst(docComment string) {
 func (p *structParser) parseClassBody() (methods []MethodDef, props []PropertyDef, consts []ConstantDef, traits []string) {
 	depth := 1
 	var docComment string
-	var attributes []AttributeDef
 	enumCases := p.enumCases
 	for depth > 0 && p.peek().Kind != TokenEOF {
 		// Recovery: at the outermost class level, bail on top-level keywords (missing closing brace)
@@ -1490,12 +1403,12 @@ func (p *structParser) parseClassBody() (methods []MethodDef, props []PropertyDe
 			continue
 		}
 		if t.Kind == TokenHash {
-			attributes = append(attributes, p.parseAttributeGroup()...)
+			p.skipAttributeGroup()
 			continue
 		}
 		if enumCases != nil && depth == 1 && t.Kind == TokenIdentifier && strings.EqualFold(t.Value, "case") {
 			p.advance()
-			c := EnumCase{Line: p.peek().Line, DocComment: docComment, Attributes: attributes}
+			c := EnumCase{Line: p.peek().Line, DocComment: docComment}
 			if isNameToken(p.peek()) {
 				c.Name = p.peek().Value
 				p.advance()
@@ -1507,7 +1420,7 @@ func (p *structParser) parseClassBody() (methods []MethodDef, props []PropertyDe
 			}
 			*enumCases = append(*enumCases, c)
 			p.expect(TokenSemicolon)
-			docComment, attributes = "", nil
+			docComment = ""
 			continue
 		}
 		if t.Kind == TokenCloseBrace {
@@ -1600,7 +1513,6 @@ func (p *structParser) parseClassBody() (methods []MethodDef, props []PropertyDe
 		case TokenFunction:
 			p.advance()
 			m := MethodDef{
-				Attributes: attributes,
 				Visibility: visibility, IsStatic: isStatic,
 				IsAbstract: isAbstract, IsFinal: isFinal,
 				DocComment: docComment, Line: p.peek().Line,
@@ -1641,11 +1553,10 @@ func (p *structParser) parseClassBody() (methods []MethodDef, props []PropertyDe
 
 		case TokenConst:
 			p.advance()
-			consts = append(consts, p.parseClassConstants(visibility, attributes, docComment)...)
+			consts = append(consts, p.parseClassConstants(visibility, docComment)...)
 
 		case TokenVariable:
 			prop := PropertyDef{
-				Attributes: attributes,
 				Visibility: visibility, SetVisibility: setVisibility,
 				IsStatic: isStatic, IsReadonly: isReadonly,
 				DocComment: docComment, Line: p.peek().Line,
@@ -1683,7 +1594,6 @@ func (p *structParser) parseClassBody() (methods []MethodDef, props []PropertyDe
 			}
 			if p.peek().Kind == TokenVariable {
 				prop := PropertyDef{
-					Attributes: attributes,
 					Visibility: visibility, SetVisibility: setVisibility,
 					IsStatic: isStatic, IsReadonly: isReadonly,
 					Type: typeName, DocComment: docComment,
@@ -1709,21 +1619,21 @@ func (p *structParser) parseClassBody() (methods []MethodDef, props []PropertyDe
 		default:
 			p.advance()
 		}
-		docComment, attributes = "", nil
+		docComment = ""
 	}
 	return
 }
 
 // parseClassConstants reads the rest of a `const` statement, which may give a
 // PHP 8.3 type and declare several constants: `const string A = 'a', B = 'b';`.
-func (p *structParser) parseClassConstants(visibility string, attributes []AttributeDef, docComment string) []ConstantDef {
+func (p *structParser) parseClassConstants(visibility string, docComment string) []ConstantDef {
 	typeName := ""
 	if !isNameToken(p.peek()) || (p.pos+1 < len(p.tokens) && p.tokens[p.pos+1].Kind != TokenEquals) {
 		typeName = p.readTypeName()
 	}
 	var consts []ConstantDef
 	for isNameToken(p.peek()) {
-		c := ConstantDef{Namespace: p.namespace, Name: p.peek().Value, Type: typeName, Visibility: visibility, Attributes: attributes, DocComment: docComment, Line: p.peek().Line}
+		c := ConstantDef{Namespace: p.namespace, Name: p.peek().Value, Type: typeName, Visibility: visibility, DocComment: docComment, Line: p.peek().Line}
 		p.advance()
 		if p.peek().Kind == TokenEquals {
 			p.advance()
@@ -1788,7 +1698,7 @@ func promotedProperties(params []ParamDef) []PropertyDef {
 		props = append(props, PropertyDef{
 			Name: param.Name, Type: param.Type, Visibility: param.Visibility, SetVisibility: param.SetVisibility,
 			IsReadonly: param.IsReadonly, HasDefault: param.HasDefault, Hooks: param.Hooks,
-			Attributes: param.Attributes, DocComment: param.DocComment, Line: param.Line,
+			DocComment: param.DocComment, Line: param.Line,
 		})
 	}
 	return props
@@ -1813,7 +1723,7 @@ func (p *structParser) parseParams() []ParamDef {
 				param.DocComment = p.peek().Value
 				p.advance()
 			case TokenHash:
-				param.Attributes = append(param.Attributes, p.parseAttributeGroup()...)
+				p.skipAttributeGroup()
 			case TokenPublic, TokenProtected, TokenPrivate:
 				vis := strings.ToLower(p.peek().Value)
 				p.advance()

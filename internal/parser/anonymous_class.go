@@ -72,7 +72,6 @@ func (p *structParser) parseAnonymousClasses() {
 		name := AnonymousClassName + "@" + strconv.Itoa(cls.Line+1) + "@" + fileHash
 		cls.FullName = p.qualify(name)
 		p.pos = j + 1
-		p.attributes = nil
 		if p.peek().Kind == TokenOpenParen {
 			p.skipParens()
 		}
