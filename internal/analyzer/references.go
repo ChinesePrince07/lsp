@@ -58,21 +58,20 @@ func (a *Analyzer) mentioningSources(uris []string, sym *symbols.Symbol, readDoc
 	return sources
 }
 
+// sourceOf is the open document's text, else the index's source unless the
+// word filter rules the file out.
 func (a *Analyzer) sourceOf(uri string, sym *symbols.Symbol, readDocument func(string) string) string {
 	if readDocument != nil {
 		if src := readDocument(uri); src != "" {
 			return src
 		}
 	}
-	// A vendor file is read from disk only when its word filter may hold
-	// the name.
+	// The index keeps every file's source but a vendor file's, which it
+	// reads from disk: only when the file's word filter may hold the name.
 	if !a.index.MayMention(uri, strings.TrimPrefix(sym.Name, "$")) {
 		return ""
 	}
-	if src := a.index.GetFileSource(uri); src != "" {
-		return src
-	}
-	return a.readFileFromDisk(uri)
+	return a.index.GetFileSource(uri)
 }
 
 func mayMention(src string, sym *symbols.Symbol) bool {
