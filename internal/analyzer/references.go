@@ -48,7 +48,7 @@ func (a *Analyzer) mentioningSources(uris []string, sym *symbols.Symbol, readDoc
 	for range min(runtime.GOMAXPROCS(0), len(uris)) {
 		wg.Go(func() {
 			for i := int(next.Add(1) - 1); i < len(uris); i = int(next.Add(1) - 1) {
-				if src := a.sourceOf(uris[i], readDocument); mayMention(src, sym) && mentions(src, sym) {
+				if src := a.sourceOf(uris[i], sym, readDocument); mayMention(src, sym) && mentions(src, sym) {
 					sources[i] = src
 				}
 			}
@@ -58,11 +58,16 @@ func (a *Analyzer) mentioningSources(uris []string, sym *symbols.Symbol, readDoc
 	return sources
 }
 
-func (a *Analyzer) sourceOf(uri string, readDocument func(string) string) string {
+func (a *Analyzer) sourceOf(uri string, sym *symbols.Symbol, readDocument func(string) string) string {
 	if readDocument != nil {
 		if src := readDocument(uri); src != "" {
 			return src
 		}
+	}
+	// A vendor file is read from disk only when its word filter may hold
+	// the name.
+	if !a.index.MayMention(uri, strings.TrimPrefix(sym.Name, "$")) {
+		return ""
 	}
 	if src := a.index.GetFileSource(uri); src != "" {
 		return src
