@@ -73,7 +73,7 @@ func (r *DeprecatedFunctionRule) Check(file *parser.FileNode, source string, ind
 	syntax := r.Shared.tree(source, file.Grammar)
 	var findings []Finding
 	for _, call := range syntax.references().calls {
-		name, _, resolved := calledFunction(syntax.text(call), file.NamespaceAt(syntax.position(call)), file, index)
+		name, _, resolved := calledFunction(syntax.text(call.name), file.NamespaceAt(syntax.position(call.name)), file, index)
 		if !resolved || strings.Contains(name, "\\") {
 			continue
 		}
@@ -81,7 +81,7 @@ func (r *DeprecatedFunctionRule) Check(file *parser.FileNode, source string, ind
 		if !ok || (r.PHPVersion != "" && compareBuiltinVersionsStrings(r.PHPVersion, dep.since) < 0) {
 			continue
 		}
-		findings = append(findings, syntax.at(call, Finding{
+		findings = append(findings, syntax.at(call.name, Finding{
 			Severity: rule.SeverityWarning,
 			Code:     rule.Deprecated,
 			Message:  dep.message,
