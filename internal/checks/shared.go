@@ -1,6 +1,8 @@
 package checks
 
 import (
+	"strings"
+
 	"github.com/Tusk-PHP/lsp/internal/parser"
 	"github.com/Tusk-PHP/lsp/internal/php/ast"
 	phpparser "github.com/Tusk-PHP/lsp/internal/php/parser"
@@ -91,6 +93,11 @@ func (f *fileSyntax) position(n ast.Node) (line, col int) {
 	return f.lines.Position(n.Bounds().Start)
 }
 
+func (f *fileSyntax) line(n ast.Node) int {
+	line, _ := f.position(n)
+	return line
+}
+
 func newFileSyntax(source string, grammar token.Version) *fileSyntax {
 	return &fileSyntax{src: source, tree: parser.ParseTree(source, grammar), lines: ast.NewLines(source)}
 }
@@ -104,4 +111,28 @@ func (f *fileSyntax) at(n ast.Node, finding Finding) Finding {
 	finding.StartLine, finding.StartCol = f.lines.Position(span.Start)
 	finding.EndLine, finding.EndCol = f.lines.Position(span.End)
 	return finding
+}
+
+func (f *fileSyntax) stringLiteral(e ast.Expr) (string, bool) {
+	lit, ok := e.(*ast.Literal)
+	if !ok || lit.Kind != token.ConstantString {
+		return "", false
+	}
+	text := f.text(lit)
+	return text[1 : len(text)-1], true
+}
+
+func (f *fileSyntax) stringContent(e ast.Expr) (startCol, endCol int) {
+	span := e.Bounds()
+	_, startCol = f.lines.Position(span.Start + 1)
+	_, endCol = f.lines.Position(span.End - 1)
+	return startCol, endCol
+}
+
+func (f *fileSyntax) memberOperator(name ast.Node) uint32 {
+	i := name.Bounds().Start
+	for i > 0 && strings.IndexByte(" \t\r\n", f.src[i-1]) >= 0 {
+		i--
+	}
+	return i - min(i, 2)
 }
