@@ -78,8 +78,6 @@ app/code/Magento/Catalog/Model/ResourceModel/Product/Collection.php	unknown-memb
 app/code/Magento/Catalog/Model/ResourceModel/Product/Collection.php	unknown-member	Unknown member 'getAttributeForSelect' on 'AbstractEntity'
 app/code/Magento/Catalog/Model/ResourceModel/Product/Collection.php	unknown-member	Unknown member 'getAttributeSortColumn' on 'AbstractEntity'
 app/code/Magento/Catalog/Model/ResourceModel/Product/Collection.php	unknown-member	Unknown member 'getFlatTableName' on 'AbstractEntity'
-app/code/Magento/Catalog/Model/ResourceModel/Product/Compare/Item/Collection.php	unknown-function	Unknown function 'from'
-app/code/Magento/Catalog/Model/ResourceModel/Product/Compare/Item/Collection.php	unknown-function	Unknown function 'from'
 app/code/Magento/Catalog/Model/ResourceModel/Product/Indexer/Eav/AbstractEav.php	unused-import	Unused import 'Magento\Framework\App\ObjectManager'
 app/code/Magento/Catalog/Model/ResourceModel/Product/Price/SpecialPrice.php	unused-import	Unused import 'Magento\Framework\App\ObjectManager'
 app/code/Magento/Catalog/Plugin/CategoryManagementPerformanceOptimizer.php	unused-import	Unused import 'Magento\Catalog\Api\Data\CategoryTreeInterface'
@@ -519,8 +517,6 @@ app/code/Magento/SalesRule/Model/ResourceModel/Report/Rule/Createdat.php	unused-
 app/code/Magento/SalesRule/Model/ResourceModel/Report/Rule/Createdat.php	unused-private-property	Private property 'Createdat::$logger' is never used
 app/code/Magento/SalesRule/Model/ResourceModel/Report/Rule/Createdat.php	unused-private-property	Private property 'Createdat::$reportsFlagFactory' is never used
 app/code/Magento/SalesRule/Model/ResourceModel/Report/Rule/Createdat.php	unused-private-property	Private property 'Createdat::$timezoneValidator' is never used
-app/code/Magento/SalesRule/Model/Rule/Action/Discount/CartFixed.php	unknown-function	Unknown function 'getShippingDiscountAmount'
-app/code/Magento/SalesRule/Model/Validator.php	unknown-function	Unknown function 'getShippingDiscountAmount'
 app/code/Magento/Search/Model/ResourceModel/Query.php	unused-import	Unused import 'Magento\Framework\DB\Select'
 app/code/Magento/Search/Ui/Component/Listing/Column/StoreView.php	unused-import	Unused import 'Magento\Framework\Escaper'
 app/code/Magento/Search/Ui/Component/Listing/Column/Website.php	unused-import	Unused import 'Magento\Framework\Escaper'

@@ -1,6 +1,10 @@
 package checks
 
-import "github.com/Tusk-PHP/lsp/internal/parser"
+import (
+	"github.com/Tusk-PHP/lsp/internal/parser"
+	"github.com/Tusk-PHP/lsp/internal/php/ast"
+	"github.com/Tusk-PHP/lsp/internal/php/token"
+)
 
 // Shared holds what several rules run over the same file would each work
 // out again: the file's tokens and structure. Make one per run over one
@@ -11,6 +15,7 @@ type Shared struct {
 	result      *parser.ParseResult
 	parsed      bool
 	significant []parser.Token
+	syntax      *fileSyntax
 }
 
 // parse returns the parse of source, done once per Shared and source. The
@@ -44,4 +49,47 @@ func (s *Shared) significantTokens(source string) []parser.Token {
 		s.significant = parser.SignificantTokens(result.Tokens)
 	}
 	return s.significant
+}
+
+func (s *Shared) tree(source string, grammar token.Version) *fileSyntax {
+	if s == nil {
+		return newFileSyntax(source, grammar)
+	}
+	if s.syntax == nil || s.syntax.src != source || s.syntax.tree.Version != grammar {
+		s.syntax = newFileSyntax(source, grammar)
+	}
+	return s.syntax
+}
+
+type fileSyntax struct {
+	src   string
+	tree  *ast.File
+	lines ast.Lines
+	refs  *references
+}
+
+func (f *fileSyntax) references() *references {
+	if f.refs == nil {
+		f.refs = collectReferences(f.tree)
+	}
+	return f.refs
+}
+
+func (f *fileSyntax) position(n ast.Node) (line, col int) {
+	return f.lines.Position(n.Bounds().Start)
+}
+
+func newFileSyntax(source string, grammar token.Version) *fileSyntax {
+	return &fileSyntax{src: source, tree: parser.ParseTree(source, grammar), lines: ast.NewLines(source)}
+}
+
+func (f *fileSyntax) text(n ast.Node) string {
+	return n.Bounds().Text(f.src)
+}
+
+func (f *fileSyntax) at(n ast.Node, finding Finding) Finding {
+	span := n.Bounds()
+	finding.StartLine, finding.StartCol = f.lines.Position(span.Start)
+	finding.EndLine, finding.EndCol = f.lines.Position(span.End)
+	return finding
 }

@@ -12,219 +12,37 @@ import (
 	"github.com/Tusk-PHP/lsp/internal/types"
 )
 
-// UnknownClassRule detects unresolved class-like references in a narrow set of
-// stable runtime and declaration contexts.
-type UnknownClassRule struct{}
+// UnknownClassRule reports class names that resolve to no class-like: in
+// `new`, `instanceof`, `::`, `catch`, `extends`, `implements` and attributes.
+type UnknownClassRule struct {
+	Shared *Shared
+}
 
 func (r *UnknownClassRule) Codes() []rule.Code { return []rule.Code{rule.UnknownClass} }
-
-var unknownClassNewRe = regexp.MustCompile(`\bnew\s+(\\?[A-Za-z_][A-Za-z0-9_\\]*)`)
-var unknownClassSingleRefRe = regexp.MustCompile(`\b(?:extends|instanceof)\s+(\\?[A-Za-z_][A-Za-z0-9_\\]*)`)
-var unknownClassStaticRe = regexp.MustCompile(`(^|[^$A-Za-z0-9_\\])(\\?[A-Za-z_][A-Za-z0-9_\\]*)::`)
-var unknownClassCatchRe = regexp.MustCompile(`\bcatch\s*\(\s*([^)]+)\s+\$[A-Za-z_][A-Za-z0-9_]*`)
-var unknownClassImplementsRe = regexp.MustCompile(`\bimplements\s+([^{]+)`)
 
 func (r *UnknownClassRule) Check(file *parser.FileNode, source string, index *symbols.Index) []Finding {
 	if file == nil {
 		return nil
 	}
-	lines := strings.Split(source, "\n")
+	syntax := r.Shared.tree(source, file.Grammar)
 	var findings []Finding
-	mask := newMaskState(source)
-
-	prevLine := ""
-	for lineNum, raw := range lines {
-		line := maskPHPLine(raw, &mask)
-		findings = append(findings, checkUnknownClassMatches(line, lineNum, file, index, unknownClassNewRe)...)
-		findings = append(findings, checkUnknownClassMatches(line, lineNum, file, index, unknownClassSingleRefRe)...)
-		findings = append(findings, checkUnknownStaticClassMatches(line, prevLine, lineNum, file, index)...)
-		prevLine = line
-		findings = append(findings, checkUnknownCatchClasses(line, lineNum, file, index)...)
-		findings = append(findings, checkUnknownImplementsClasses(line, lineNum, file, index)...)
-		findings = append(findings, checkUnknownAttributeClasses(line, lineNum, file, index)...)
-	}
-
-	return dropGuarded(findings, lines, findExtensionGuards(source))
-}
-
-func checkUnknownClassMatches(line string, lineNum int, file *parser.FileNode, index *symbols.Index, re *regexp.Regexp) []Finding {
-	var findings []Finding
-	for _, match := range re.FindAllStringSubmatchIndex(line, -1) {
-		if !isKeywordAt(line, match[0]) {
+	for _, ref := range syntax.references().classes {
+		name := syntax.text(ref.name)
+		line, col := syntax.position(ref.name)
+		if classLikeKnown(name, line, col, file, index) || ref.attribute && isPHPBuiltinAttribute(name, line, col, file) {
 			continue
 		}
-		start, end := match[2], match[3]
-		name := line[start:end]
-		if classLikeKnown(name, lineNum, start, file, index) {
-			continue
+		kind := "class"
+		if ref.attribute {
+			kind = "attribute"
 		}
-		findings = append(findings, Finding{
-			StartLine: lineNum,
-			StartCol:  start,
-			EndLine:   lineNum,
-			EndCol:    end,
-			Severity:  rule.SeverityWarning,
-			Code:      rule.UnknownClass,
-			Message:   fmt.Sprintf("Unknown class '%s'", strings.TrimPrefix(name, "\\")),
-		})
+		findings = append(findings, syntax.at(ref.name, Finding{
+			Severity: rule.SeverityWarning,
+			Code:     rule.UnknownClass,
+			Message:  fmt.Sprintf("Unknown %s '%s'", kind, strings.TrimPrefix(name, "\\")),
+		}))
 	}
-	return findings
-}
-
-// isKeywordAt reports whether the word starting at line[i] is a keyword rather
-// than part of a variable or member name: `$new as`, `$this->extends`,
-// `Foo::catch`. The regexes' \b treats `$` and `>` as word boundaries.
-func isKeywordAt(line string, i int) bool {
-	if i <= 0 {
-		return true
-	}
-	switch line[i-1] {
-	case '$':
-		return false
-	case '>':
-		return i < 2 || line[i-2] != '-'
-	case ':':
-		return i < 2 || line[i-2] != ':'
-	}
-	return true
-}
-
-// checkUnknownStaticClassMatches reports the class in `Foo::bar()`. prevLine is
-// the masked line before, for a `->` that ends it.
-func checkUnknownStaticClassMatches(line, prevLine string, lineNum int, file *parser.FileNode, index *symbols.Index) []Finding {
-	var findings []Finding
-	for _, match := range unknownClassStaticRe.FindAllStringSubmatchIndex(line, -1) {
-		start, end := match[4], match[5]
-		name := line[start:end]
-		// In `$this->type::tryFrom($v)` the name before `::` is a property
-		// holding the class, not a class.
-		if followsObjectOperator(line, prevLine, start) {
-			continue
-		}
-		if classLikeKnown(name, lineNum, start, file, index) {
-			continue
-		}
-		findings = append(findings, Finding{
-			StartLine: lineNum,
-			StartCol:  start,
-			EndLine:   lineNum,
-			EndCol:    end,
-			Severity:  rule.SeverityWarning,
-			Code:      rule.UnknownClass,
-			Message:   fmt.Sprintf("Unknown class '%s'", strings.TrimPrefix(name, "\\")),
-		})
-	}
-	return findings
-}
-
-// followsObjectOperator reports whether line[i] is preceded by `->` or `?->`,
-// with optional whitespace, which can also close prevLine when line[i] starts
-// its line.
-func followsObjectOperator(line, prevLine string, i int) bool {
-	before := strings.TrimRight(line[:i], " \t\r")
-	if before == "" {
-		before = strings.TrimRight(prevLine, " \t\r")
-	}
-	return strings.HasSuffix(before, "->")
-}
-
-func checkUnknownCatchClasses(line string, lineNum int, file *parser.FileNode, index *symbols.Index) []Finding {
-	var findings []Finding
-	for _, match := range unknownClassCatchRe.FindAllStringSubmatchIndex(line, -1) {
-		if !isKeywordAt(line, match[0]) {
-			continue
-		}
-		listStart, listEnd := match[2], match[3]
-		list := line[listStart:listEnd]
-		offset := 0
-		for _, part := range strings.Split(list, "|") {
-			trimmed := strings.TrimSpace(part)
-			if trimmed == "" {
-				offset += len(part) + 1
-				continue
-			}
-			rel := strings.Index(part, trimmed)
-			start := listStart + offset + rel
-			end := start + len(trimmed)
-			if classLikeKnown(trimmed, lineNum, start, file, index) {
-				offset += len(part) + 1
-				continue
-			}
-			findings = append(findings, Finding{
-				StartLine: lineNum,
-				StartCol:  start,
-				EndLine:   lineNum,
-				EndCol:    end,
-				Severity:  rule.SeverityWarning,
-				Code:      rule.UnknownClass,
-				Message:   fmt.Sprintf("Unknown class '%s'", strings.TrimPrefix(trimmed, "\\")),
-			})
-			offset += len(part) + 1
-		}
-	}
-	return findings
-}
-
-func checkUnknownImplementsClasses(line string, lineNum int, file *parser.FileNode, index *symbols.Index) []Finding {
-	var findings []Finding
-	for _, match := range unknownClassImplementsRe.FindAllStringSubmatchIndex(line, -1) {
-		if !isKeywordAt(line, match[0]) {
-			continue
-		}
-		listStart, listEnd := match[2], match[3]
-		list := line[listStart:listEnd]
-		offset := 0
-		for _, part := range strings.Split(list, ",") {
-			trimmed := strings.TrimSpace(part)
-			if trimmed == "" {
-				offset += len(part) + 1
-				continue
-			}
-			rel := strings.Index(part, trimmed)
-			start := listStart + offset + rel
-			end := start + len(trimmed)
-			if classLikeKnown(trimmed, lineNum, start, file, index) {
-				offset += len(part) + 1
-				continue
-			}
-			findings = append(findings, Finding{
-				StartLine: lineNum,
-				StartCol:  start,
-				EndLine:   lineNum,
-				EndCol:    end,
-				Severity:  rule.SeverityWarning,
-				Code:      rule.UnknownClass,
-				Message:   fmt.Sprintf("Unknown class '%s'", strings.TrimPrefix(trimmed, "\\")),
-			})
-			offset += len(part) + 1
-		}
-	}
-	return findings
-}
-
-// checkUnknownAttributeClasses resolves each attribute name in `#[A, B(...), \\Ns\\C]`
-// groups. Only the attribute class names are resolved — constructor arguments
-// (including named arguments like `nullable: true` and array literals with
-// their own commas) are skipped by the depth-aware scanner.
-func checkUnknownAttributeClasses(line string, lineNum int, file *parser.FileNode, index *symbols.Index) []Finding {
-	var findings []Finding
-	for _, g := range scanAttributeGroups(line) {
-		for _, tok := range g.names {
-			if classLikeKnown(tok.name, lineNum, tok.start, file, index) || isPHPBuiltinAttribute(tok.name, lineNum, tok.start, file) {
-				continue
-			}
-			findings = append(findings, Finding{
-				StartLine: lineNum,
-				StartCol:  tok.start,
-				EndLine:   lineNum,
-				EndCol:    tok.start + len(tok.name),
-				Severity:  rule.SeverityWarning,
-				Code:      rule.UnknownClass,
-				Message:   fmt.Sprintf("Unknown attribute '%s'", strings.TrimPrefix(tok.name, "\\")),
-			})
-		}
-	}
-	return findings
+	return dropGuarded(findings, strings.Split(source, "\n"), findExtensionGuards(source))
 }
 
 // isPHPBuiltinAttribute reports whether an attribute resolves to one of PHP's
@@ -241,272 +59,37 @@ func isPHPBuiltinAttribute(name string, line, col int, file *parser.FileNode) bo
 	return known
 }
 
-// classNameAt is a class name on a line and the column where it begins.
-type classNameAt struct {
-	name  string
-	start int
+// UnknownFunctionRule reports calls to functions that resolve to nothing.
+type UnknownFunctionRule struct {
+	Shared *Shared
 }
-
-// attrGroup is one PHP 8 attribute group `#[...]` on a line: its byte span
-// (from `#` through the matching `]`) and the class names it declares.
-type attrGroup struct {
-	start int // index of `#`
-	end   int // one past the closing `]` (or end of line if unterminated)
-	names []classNameAt
-}
-
-// scanAttributeGroups finds every `#[...]` group on a (string/comment-masked)
-// line and extracts each attribute's class name. Commas, parentheses and
-// brackets inside an attribute's argument list are tracked so that constructor
-// arguments are never mistaken for additional attribute names — a single
-// attribute like `Char("name", nullable: true)` yields just `Char`, and
-// `Unique(["a", "b"])` yields just `Unique`.
-func scanAttributeGroups(line string) []attrGroup {
-	var groups []attrGroup
-	for i := 0; i+1 < len(line); i++ {
-		if line[i] != '#' || line[i+1] != '[' {
-			continue
-		}
-		g := attrGroup{start: i}
-		depth := 1 // inside the opening `[`
-		paren := 0 // depth inside an argument list `(...)`
-		segStart := i + 2
-		flush := func(end int) {
-			if end < segStart {
-				return
-			}
-			seg := line[segStart:end]
-			trimmed := strings.TrimSpace(seg)
-			if trimmed == "" {
-				return
-			}
-			name := trimmed
-			if p := strings.IndexByte(name, '('); p >= 0 {
-				name = strings.TrimSpace(name[:p])
-			}
-			if name == "" {
-				return
-			}
-			rel := strings.Index(seg, name)
-			g.names = append(g.names, classNameAt{name: name, start: segStart + rel})
-		}
-		j := i + 2
-		for ; j < len(line); j++ {
-			c := line[j]
-			if paren > 0 {
-				switch c {
-				case '(':
-					paren++
-				case ')':
-					paren--
-				}
-				continue
-			}
-			switch c {
-			case '(':
-				paren++
-			case '[':
-				depth++
-			case ']':
-				depth--
-			case ',':
-				if depth == 1 {
-					flush(j)
-					segStart = j + 1
-				}
-			}
-			if depth == 0 {
-				flush(j)
-				break
-			}
-		}
-		if depth == 0 {
-			g.end = j + 1
-		} else {
-			// Unterminated on this line (multi-line attribute): resolve the
-			// trailing segment and treat the rest of the line as the group span.
-			flush(j)
-			g.end = len(line)
-		}
-		groups = append(groups, g)
-		i = j
-	}
-	return groups
-}
-
-// posInAttributeGroup reports whether byte offset pos falls inside any
-// attribute group span.
-func posInAttributeGroup(pos int, groups []attrGroup) bool {
-	for _, g := range groups {
-		if pos >= g.start && pos < g.end {
-			return true
-		}
-	}
-	return false
-}
-
-// UnknownFunctionRule detects unresolved plain function calls.
-type UnknownFunctionRule struct{}
 
 func (r *UnknownFunctionRule) Codes() []rule.Code { return []rule.Code{rule.UnknownFunction} }
-
-var unknownFunctionCallRe = regexp.MustCompile(`\b([A-Za-z_][A-Za-z0-9_\\]*)\s*\(`)
-
-var skippedFunctionLikeKeywords = map[string]bool{
-	"if": true, "elseif": true, "for": true, "foreach": true, "while": true,
-	"switch": true, "catch": true, "echo": true, "empty": true, "isset": true,
-	"unset": true, "include": true, "include_once": true, "require": true,
-	"require_once": true, "array": true, "match": true, "clone": true,
-	"eval": true, "print": true, "die": true, "exit": true, "function": true,
-	"fn": true, "use": true, "return": true, "list": true, "case": true,
-	"and": true, "or": true, "xor": true, "instanceof": true, "throw": true,
-	"yield": true, "static": true, "declare": true,
-	// `break(2);` and `continue(2);` are legal: the level is an expression.
-	"break": true, "continue": true,
-	// `new ($class)()`, `new\nclass($args)`, and the PHP 8.4 asymmetric
-	// visibility and DNF types of `public private(set)` and
-	// `private (A&B)|null $x` are not calls; none of these names can be a
-	// function.
-	"new": true, "class": true, "public": true, "protected": true, "private": true,
-}
 
 func (r *UnknownFunctionRule) Check(file *parser.FileNode, source string, index *symbols.Index) []Finding {
 	if file == nil {
 		return nil
 	}
-	lines := strings.Split(source, "\n")
+	syntax := r.Shared.tree(source, file.Grammar)
 	var findings []Finding
-	mask := newMaskState(source)
-
-	for lineNum, raw := range lines {
-		line := maskPHPLine(raw, &mask)
-		attrGroups := scanAttributeGroups(line)
-		for _, match := range unknownFunctionCallRe.FindAllStringSubmatchIndex(line, -1) {
-			start, end := match[2], match[3]
-			name := line[start:end]
-			// `#[Char(...)]` looks like a `Char(` call to the regex; the name is
-			// an attribute class, not a function. Attribute argument lists are
-			// constant expressions and cannot contain real function calls.
-			if posInAttributeGroup(start, attrGroups) {
-				continue
-			}
-			if shouldSkipFunctionCall(line, start, name) {
-				continue
-			}
-			written := writtenName(line, start, name)
-			ns := file.NamespaceAt(lineNum, start)
-			if functionExists(written, ns, file, index) {
-				continue
-			}
-			// A PHP builtin the project's PHP version or extensions don't
-			// have is reported once, by builtin-unavailable.
-			if _, _, builtin := builtinFunctionAvailability(written, ns); builtin {
-				continue
-			}
-			findings = append(findings, Finding{
-				StartLine: lineNum,
-				StartCol:  start,
-				EndLine:   lineNum,
-				EndCol:    end,
-				Severity:  rule.SeverityWarning,
-				Code:      rule.UnknownFunction,
-				Message:   fmt.Sprintf("Unknown function '%s'", strings.TrimPrefix(name, "\\")),
-			})
+	for _, call := range syntax.references().calls {
+		name := syntax.text(call)
+		ns := file.NamespaceAt(syntax.position(call))
+		if functionExists(name, ns, file, index) {
+			continue
 		}
-	}
-
-	return dropGuarded(findings, lines, findExtensionGuards(source))
-}
-
-func shouldSkipFunctionCall(line string, start int, name string) bool {
-	lower := strings.ToLower(name)
-	if skippedFunctionLikeKeywords[lower] {
-		return true
-	}
-	// `$callback()` calls a variable, not a function named callback.
-	if start >= 1 && line[start-1] == '$' {
-		return true
-	}
-	if start >= 2 && line[start-2:start] == "->" {
-		return true
-	}
-	if start >= 2 && line[start-2:start] == "::" {
-		return true
-	}
-	prefix := strings.TrimSpace(line[:start])
-	// A property hook with a parameter, `set (array $value) { … }` or
-	// `set (array $value) => …`, declares the hook; it doesn't call set().
-	if (lower == "set" || lower == "get") && isHookDeclaration(line, start+len(name)) {
-		return true
-	}
-	if prefix == "" {
-		return false
-	}
-	// `yield from (expr)` delegates to a generator; it doesn't call from().
-	if lower == "from" && hasKeywordSuffix(prefix, "yield") {
-		return true
-	}
-	// `function &get()` declares a function that returns by reference.
-	if trimmed := strings.TrimSuffix(prefix, "&"); trimmed != prefix {
-		prefix = strings.TrimSpace(trimmed)
-	}
-	switch {
-	// A member called with space or a comment after the operator, as in
-	// `$f->/* note */bindTo()`: comments are masked to spaces.
-	case strings.HasSuffix(prefix, "->"),
-		strings.HasSuffix(prefix, "::"),
-		strings.HasSuffix(prefix, "function"),
-		strings.HasSuffix(prefix, "fn"),
-		strings.HasSuffix(prefix, "new"),
-		strings.HasSuffix(prefix, "new \\"),
-		strings.HasSuffix(prefix, "class"),
-		strings.HasSuffix(prefix, "interface"),
-		strings.HasSuffix(prefix, "trait"),
-		strings.HasSuffix(prefix, "enum"):
-		return true
-	default:
-		return false
-	}
-}
-
-// isHookDeclaration reports whether the parenthesised list starting at or
-// after pos (just past a `get`/`set` name) is followed on the same line by a
-// hook body, `{` or `=>`, rather than ending a call.
-func isHookDeclaration(line string, pos int) bool {
-	i := pos
-	for i < len(line) && (line[i] == ' ' || line[i] == '\t') {
-		i++
-	}
-	if i >= len(line) || line[i] != '(' {
-		return false
-	}
-	depth := 0
-	for ; i < len(line); i++ {
-		switch line[i] {
-		case '(':
-			depth++
-		case ')':
-			depth--
-			if depth == 0 {
-				rest := strings.TrimSpace(line[i+1:])
-				return strings.HasPrefix(rest, "{") || strings.HasPrefix(rest, "=>")
-			}
+		// A PHP builtin the project's PHP version or extensions don't have is
+		// reported once, by builtin-unavailable.
+		if _, _, builtin := builtinFunctionAvailability(name, ns); builtin {
+			continue
 		}
+		findings = append(findings, syntax.at(call, Finding{
+			Severity: rule.SeverityWarning,
+			Code:     rule.UnknownFunction,
+			Message:  fmt.Sprintf("Unknown function '%s'", strings.TrimPrefix(name, "\\")),
+		}))
 	}
-	return false
-}
-
-// hasKeywordSuffix reports whether s ends with the word kw, not with a longer
-// identifier ending in it.
-func hasKeywordSuffix(s, kw string) bool {
-	if !strings.HasSuffix(s, kw) {
-		return false
-	}
-	if len(s) == len(kw) {
-		return true
-	}
-	c := s[len(s)-len(kw)-1]
-	return !(c == '_' || c == '$' || c == '\\' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9'))
+	return dropGuarded(findings, strings.Split(source, "\n"), findExtensionGuards(source))
 }
 
 // UnknownMemberRule detects unresolved method/property/constant accesses when
@@ -683,6 +266,12 @@ func linesWithInstanceof(lines []string) []int {
 		}
 	}
 	return out
+}
+
+// classNameAt is a class name on a line and the column where it begins.
+type classNameAt struct {
+	name  string
+	start int
 }
 
 // instanceofTargets returns the class names `expr instanceof Name` tests
@@ -1343,15 +932,6 @@ func resolveClassLikeName(name string, line, col int, file *parser.FileNode) (st
 		return "", false
 	}
 	return resolve.ImportedName(name, ns.Name, ns.Uses, "class"), true
-}
-
-// writtenName returns a name matched at line[start:] with the leading `\` of a
-// fully qualified name, which the name regexes leave out of the match.
-func writtenName(line string, start int, name string) string {
-	if start > 0 && line[start-1] == '\\' {
-		return "\\" + name
-	}
-	return name
 }
 
 func localClassLikeExists(fqn string, file *parser.FileNode) bool {
