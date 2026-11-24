@@ -4,6 +4,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/Tusk-PHP/lsp/internal/php/lexer"
 	"github.com/Tusk-PHP/lsp/internal/php/token"
 	"github.com/Tusk-PHP/lsp/internal/types"
 )
@@ -87,14 +88,12 @@ func (args AttributeArgs) Get(name string, position int) (string, bool) {
 }
 
 func StringLiteral(value string) (string, bool) {
-	if len(value) < 2 || value[0] != value[len(value)-1] || value[0] != '\'' && value[0] != '"' {
-		return "", false
-	}
-	return value[1 : len(value)-1], true
+	return lexer.StringValue(value)
 }
 
 type ParamNode struct {
 	Name         string
+	Attributes   []AttributeDef
 	Type         TypeNode
 	DefaultValue string
 	IsVariadic   bool
