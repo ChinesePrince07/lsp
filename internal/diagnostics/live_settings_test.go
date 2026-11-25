@@ -11,6 +11,7 @@ import (
 	"github.com/Tusk-PHP/lsp/internal/framework/laravel/blade"
 	"github.com/Tusk-PHP/lsp/internal/parser"
 	"github.com/Tusk-PHP/lsp/internal/rule"
+	"github.com/Tusk-PHP/lsp/internal/symbols"
 )
 
 func TestBladeStructureFindingsFollowTheCurrentRules(t *testing.T) {
@@ -50,7 +51,7 @@ func TestRunToolsUsesTheToolsOfTheCurrentSettings(t *testing.T) {
 	if err := os.WriteFile(file, []byte("<?php\nstrlen(1);\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	uri := "file://" + file
+	uri := symbols.PathToURI(file)
 	phpstan := writeTool(t, dir, "phpstan", `{"totals": {"errors": 0, "file_errors": 1}, "files": {"`+file+`": {"errors": 1, "messages": [{"message": "Parameter #1 expects string", "line": 2, "identifier": "argument.type"}]}}}`)
 	pint := writeTool(t, dir, "pint", `{"files": [{"name": "`+file+`", "appliedFixers": ["no_unused_imports"]}]}`)
 
@@ -89,7 +90,7 @@ func TestRunToolsDropsFindingsOfToolsTurnedOffDuringTheRun(t *testing.T) {
 	if err := os.WriteFile(file, []byte("<?php\nstrlen(1);\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	uri := "file://" + file
+	uri := symbols.PathToURI(file)
 	phpstan := writeTool(t, dir, "phpstan", `{"totals": {"errors": 0, "file_errors": 1}, "files": {"`+file+`": {"errors": 1, "messages": [{"message": "Parameter #1 expects string", "line": 2, "identifier": "argument.type"}]}}}`)
 	pint := filepath.Join(dir, "pint")
 	if err := os.WriteFile(pint, []byte("#!/bin/sh\necho broken >&2\nexit 2\n"), 0o755); err != nil {

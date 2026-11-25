@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Tusk-PHP/lsp/internal/symbols"
 )
 
 // phpVersionCase checks one PHP language feature through the real server, so a
@@ -390,7 +392,7 @@ func runPHPVersionCase(t *testing.T, tc phpVersionCase) {
 	if err := os.WriteFile(filepath.Join(root, "composer.json"), []byte(composer), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	uri := "file://" + path
+	uri := symbols.PathToURI(path)
 
 	h := newHarness(t)
 	defer h.close()

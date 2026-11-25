@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"maps"
 	"os"
-	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -578,7 +577,7 @@ const asAliasFQN = `Symfony\Component\DependencyInjection\Attribute\AsAlias`
 
 func (ca *ContainerAnalyzer) parseSymfonyClasses(path string, content string) (attributeAliases, classBindings) {
 	calls := newConfigCalls(content, ca.index.Grammars())
-	uri := pathToFileURI(path)
+	uri := symbols.PathToURI(path)
 	var bindings classBindings
 	for _, cls := range calls.file.Classes {
 		bindings = append(bindings, ServiceBinding{Abstract: cls.FullName, Concrete: cls.FullName, Singleton: true, Source: path, DefinitionURI: uri})
@@ -735,8 +734,4 @@ func parseInlineYAMLList(value string) []string {
 	}
 	sort.Strings(items)
 	return items
-}
-
-func pathToFileURI(path string) string {
-	return "file://" + filepath.ToSlash(path)
 }

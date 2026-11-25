@@ -267,7 +267,7 @@ func discoverRoutesFromAttributeFile(path, pathPrefix, namePrefix string, gramma
 
 	uri := path
 	if abs, err := filepath.Abs(path); err == nil {
-		uri = "file://" + filepath.ToSlash(abs)
+		uri = symbols.PathToURI(abs)
 	}
 
 	routes := discoverRoutesInFile(uri, string(source), grammars)
@@ -499,7 +499,7 @@ func parseYAMLRouteConfig(uri, source string) []routeConfigEntry {
 
 		entry := routeConfigEntry{
 			Name:      name,
-			URI:       "file://" + filepath.ToSlash(uri),
+			URI:       symbols.PathToURI(uri),
 			DeclRange: textpos.Range{Start: textpos.Position{Line: i, Character: 0}, End: textpos.Position{Line: i, Character: len(name)}},
 		}
 
@@ -580,7 +580,7 @@ func parseXMLRouteConfig(uri, source string) []routeConfigEntry {
 		entries = append(entries, routeConfigEntry{
 			Name:      route.ID,
 			Path:      route.Path,
-			URI:       "file://" + filepath.ToSlash(uri),
+			URI:       symbols.PathToURI(uri),
 			DeclRange: rng,
 		})
 	}
@@ -589,7 +589,7 @@ func parseXMLRouteConfig(uri, source string) []routeConfigEntry {
 			continue
 		}
 		entries = append(entries, routeConfigEntry{
-			URI:        "file://" + filepath.ToSlash(uri),
+			URI:        symbols.PathToURI(uri),
 			DeclRange:  findXMLDeclRange(source, "resource", imp.Resource),
 			IsImport:   true,
 			Resource:   imp.Resource,

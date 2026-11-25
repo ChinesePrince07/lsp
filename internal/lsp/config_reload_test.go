@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+
+	"github.com/Tusk-PHP/lsp/internal/symbols"
 )
 
 const usesMissingClass = "<?php\nnamespace App;\nfunction make() { return new Missing(); }\n"
@@ -13,7 +15,7 @@ func TestDiagnosticRulesInTheConfigFileApplyWithoutARestart(t *testing.T) {
 		"composer.json":  `{"require": {"php": "^8.1"}}`,
 		".tusk-php.json": `{}`,
 	}, map[string]interface{}{}, nil)
-	uri := "file://" + filepath.Join(root, "app/make.php")
+	uri := symbols.PathToURI(filepath.Join(root, "app/make.php"))
 	openDocument(h, uri, usesMissingClass)
 	waitForDiagnostic(t, h, uri, "unknown-class", true)
 
@@ -32,7 +34,7 @@ func TestDiagnosticRulesInTheConfigFileApplyWithoutARestart(t *testing.T) {
 
 func TestDisablingDiagnosticsClearsThem(t *testing.T) {
 	h, root := startWatchedProject(t, map[string]string{"composer.json": `{"require": {"php": "^8.1"}}`}, map[string]interface{}{}, nil)
-	uri := "file://" + filepath.Join(root, "app/make.php")
+	uri := symbols.PathToURI(filepath.Join(root, "app/make.php"))
 	openDocument(h, uri, usesMissingClass)
 	waitForDiagnostic(t, h, uri, "unknown-class", true)
 
@@ -73,7 +75,7 @@ func TestEmptyClientSettingsKeepTheInitializationOptions(t *testing.T) {
 		"composer.json":       `{"require": {"php": "^8.1"}}`,
 		"legacy/OldOrder.php": "<?php\nnamespace Legacy;\nclass OldOrder {}\n",
 	}, map[string]interface{}{}, map[string]interface{}{"diagnosticsEnabled": false, "excludePaths": []string{"vendor", "legacy"}})
-	uri := "file://" + filepath.Join(root, "app/make.php")
+	uri := symbols.PathToURI(filepath.Join(root, "app/make.php"))
 	openDocument(h, uri, usesMissingClass)
 
 	h.notify("workspace/didChangeConfiguration", map[string]interface{}{"settings": map[string]interface{}{}})

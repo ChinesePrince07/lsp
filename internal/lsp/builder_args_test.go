@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Tusk-PHP/lsp/internal/symbols"
 )
 
 // TestUnknownRelationOnSave saves a file that eager-loads relations of a
@@ -24,7 +26,7 @@ func TestUnknownRelationOnSave(t *testing.T) {
 		t.Fatal("model analysis didn't add Product's title column")
 	}
 
-	uri := "file://" + filepath.Join(root, "app/Http/Controllers/RelationProbeController.php")
+	uri := symbols.PathToURI(filepath.Join(root, "app/Http/Controllers/RelationProbeController.php"))
 	src := `<?php
 namespace App\Http\Controllers;
 

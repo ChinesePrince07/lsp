@@ -24,7 +24,7 @@ func TestRescopeKeepsFilesUnderAComposerPackageDirectory(t *testing.T) {
 		"vendor/acme/lib/src/Client.php": "<?php\nnamespace Acme;\nclass Client {}\n",
 		"vendor/composer/installed.json": `{"packages": [{"name": "acme/lib", "install-path": "../acme/lib", "autoload": {"psr-4": {"Acme\\": "src/"}}}]}`,
 	})
-	client := "file://" + filepath.Join(root, "vendor/acme/lib/src/Client.php")
+	client := symbols.PathToURI(filepath.Join(root, "vendor/acme/lib/src/Client.php"))
 	refreshWith(t, ws, excluding("legacy"), root)
 	if !ws.Index.HasFile(client) {
 		t.Fatal("a vendor directory no longer excluded is indexed")
@@ -60,7 +60,7 @@ func TestRescopeSkipsAFileThatIsGoneWhenItIsRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := refreshWith(t, ws, excluding("vendor"), root)
-	if !slices.Equal(out.Files, []string{"file://" + filepath.Join(root, "legacy/Old.php")}) {
+	if !slices.Equal(out.Files, []string{symbols.PathToURI(filepath.Join(root, "legacy/Old.php"))}) {
 		t.Errorf("only the file that can be read is indexed, and the one that is gone is no error: %v", out.Files)
 	}
 }

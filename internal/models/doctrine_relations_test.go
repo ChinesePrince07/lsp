@@ -23,7 +23,7 @@ func TestModelRelations_Symfony_Doctrine(t *testing.T) {
 		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		idx.IndexFile("file://"+p, content)
+		idx.IndexFile(symbols.PathToURI(p), content)
 	}
 	write("Post.php", `<?php
 namespace App\Entity;

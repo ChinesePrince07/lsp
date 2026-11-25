@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Tusk-PHP/lsp/internal/symbols"
 )
 
 // TestModelMembersSurviveOpeningTheModel opens a model file, then edits it,
@@ -23,13 +25,13 @@ func TestModelMembersSurviveOpeningTheModel(t *testing.T) {
 		t.Skip("testdata/laravel isn't available")
 	}
 	modelSrc := string(data)
-	modelURI := "file://" + modelPath
+	modelURI := symbols.PathToURI(modelPath)
 
 	h := newHarness(t)
 	defer h.close()
 	h.initialize(root)
 
-	useURI := "file://" + filepath.Join(root, "app/Http/Controllers/ProductProbeController.php")
+	useURI := symbols.PathToURI(filepath.Join(root, "app/Http/Controllers/ProductProbeController.php"))
 	useSrc := `<?php
 namespace App\Http\Controllers;
 

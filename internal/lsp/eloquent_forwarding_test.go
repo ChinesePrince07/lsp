@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Tusk-PHP/lsp/internal/symbols"
 )
 
 // TestEloquentStaticCallsRightAfterStartup asks about an Eloquent model the
@@ -24,7 +26,7 @@ func TestEloquentStaticCallsRightAfterStartup(t *testing.T) {
 		t.Skip("testdata/laravel isn't available")
 	}
 	src := string(data)
-	uri := "file://" + path
+	uri := symbols.PathToURI(path)
 
 	h := newHarness(t)
 	defer h.close()
@@ -86,7 +88,7 @@ func TestEloquentLocalScopesThroughTheServer(t *testing.T) {
 	h.initialize(root)
 	h.await("indexing", h.server.indexed)
 
-	modelURI := "file://" + filepath.Join(root, "app/Models/ScopedPost.php")
+	modelURI := symbols.PathToURI(filepath.Join(root, "app/Models/ScopedPost.php"))
 	model := `<?php
 namespace App\Models;
 
@@ -104,7 +106,7 @@ class ScopedPost extends Model
     protected function popular(Builder $query): void {}
 }
 `
-	useURI := "file://" + filepath.Join(root, "app/Http/Controllers/ScopedPostController.php")
+	useURI := symbols.PathToURI(filepath.Join(root, "app/Http/Controllers/ScopedPostController.php"))
 	use := `<?php
 namespace App\Http\Controllers;
 

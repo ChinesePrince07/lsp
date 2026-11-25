@@ -236,7 +236,7 @@ func TestRefreshWithNewExcludePathsAndLimitRescopesTheIndex(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(out.Files, []string{"file://" + filepath.Join(root, "legacy/Old.php")}) {
+	if !slices.Equal(out.Files, []string{symbols.PathToURI(filepath.Join(root, "legacy/Old.php"))}) {
 		t.Errorf("only the newly excluded file that isn't open changed: %v", out.Files)
 	}
 	if ws.Index.Lookup("OldLegacy") != nil || ws.Index.Lookup("OpenLegacy") == nil || ws.Index.Lookup(`App\Kept`) == nil {
@@ -252,7 +252,7 @@ func TestRefreshWithNewExcludePathsAndLimitRescopesTheIndex(t *testing.T) {
 	if _, err := ws.Refresh(Refresh{Profile: true, Config: settingsOf(includeVendor), EditorOwns: owns}); err != nil {
 		t.Fatal(err)
 	}
-	vendorLib := "file://" + filepath.Join(root, "vendor/acme/Lib.php")
+	vendorLib := symbols.PathToURI(filepath.Join(root, "vendor/acme/Lib.php"))
 	if !ws.Index.HasFile(vendorLib) {
 		t.Fatal("a directory no longer excluded is indexed")
 	}

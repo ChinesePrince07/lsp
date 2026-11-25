@@ -307,7 +307,7 @@ func TestSavingADivergedDocumentWhoseFileIsGoneKeepsItDiverged(t *testing.T) {
 func TestSavingAPHPDocumentThatIsNotOpenPublishesNoDiagnostics(t *testing.T) {
 	h := initHarness(t)
 	defer h.close()
-	uri := "file://" + filepath.Join(testdataPath(), "app/NeverOpenedSave.php")
+	uri := symbols.PathToURI(filepath.Join(testdataPath(), "app/NeverOpenedSave.php"))
 	h.notify("textDocument/didSave", map[string]any{
 		"textDocument": map[string]any{"uri": uri},
 		"text":         "<?php\nclass NeverOpenedSave { public function f() { return $undefined; } }\n",

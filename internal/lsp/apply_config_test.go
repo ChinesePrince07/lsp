@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Tusk-PHP/lsp/internal/symbols"
 	"github.com/Tusk-PHP/lsp/internal/workspace"
 )
 
@@ -53,7 +54,7 @@ func TestWatchedChangesWithoutAFilePathAreIgnored(t *testing.T) {
 	writeProjectFiles(t, root, map[string]string{"app/Invoice.php": "<?php\nnamespace App;\nclass Invoice {}\n"})
 	h.notify("workspace/didChangeWatchedFiles", map[string]interface{}{"changes": []map[string]interface{}{
 		{"uri": "untitled:Untitled-1", "type": 2},
-		{"uri": "file://" + filepath.Join(root, "app/Invoice.php"), "type": 1},
+		{"uri": symbols.PathToURI(filepath.Join(root, "app/Invoice.php")), "type": 1},
 	}})
 	waitForSymbols(t, h, "Invoice", func(names []string) bool { return slices.Contains(names, "Invoice") })
 }

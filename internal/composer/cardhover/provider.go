@@ -13,6 +13,7 @@ import (
 	"github.com/Tusk-PHP/lsp/internal/composer/lockfile"
 	"github.com/Tusk-PHP/lsp/internal/composer/manifest"
 	"github.com/Tusk-PHP/lsp/internal/protocol"
+	"github.com/Tusk-PHP/lsp/internal/symbols"
 )
 
 // Provider serves textDocument/hover and textDocument/definition for
@@ -53,7 +54,7 @@ func (p *Provider) SetOpenOnDefinition(v bool) { p.openOnDefinition.Store(v) }
 // files are accepted — they get the same treatment as the workspace's own
 // file, per the design (see .claude/plans/composer-hover.md §1).
 func IsComposerJSON(uri string) bool {
-	path := uriPath(uri)
+	path := symbols.URIToPath(uri)
 	return filepath.Base(path) == "composer.json"
 }
 
@@ -142,13 +143,4 @@ func (p *Provider) buildCard(entry manifest.RequireEntry, repos []manifest.Repos
 		}
 	}
 	return c
-}
-
-// uriPath converts a "file://..." URI to a filesystem path. We accept a
-// plain path too, so tests don't need to URI-encode.
-func uriPath(uri string) string {
-	if strings.HasPrefix(uri, "file://") {
-		return strings.TrimPrefix(uri, "file://")
-	}
-	return uri
 }
