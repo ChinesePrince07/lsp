@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	"github.com/Tusk-PHP/lsp/internal/document"
+	"github.com/Tusk-PHP/lsp/internal/protocol"
 	"github.com/Tusk-PHP/lsp/internal/session"
 )
 
@@ -135,7 +136,11 @@ func (s *Server) docIndexIdle(uri string) bool {
 // edit; publishMu makes the check and the send one step, so an older
 // version's diagnostics never arrive after a newer version's.
 func (s *Server) publishDiagnostics(doc document.Snapshot) {
-	diagnostics := s.positionsOf(doc.URI, doc.Text).diagnosticsOut(doc.URI, session.LSPDiagnostics(s.analysis.Analyze(doc.URI, doc.Text)))
+	diagnostics := []protocol.Diagnostic{}
+	if s.config().DiagnosticsEnabled {
+		diagnostics = session.LSPDiagnostics(s.analysis.Analyze(doc.URI, doc.Text))
+	}
+	diagnostics = s.positionsOf(doc.URI, doc.Text).diagnosticsOut(doc.URI, diagnostics)
 	s.publishMu.Lock()
 	defer s.publishMu.Unlock()
 	if !s.docs.Current(doc) {

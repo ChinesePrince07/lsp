@@ -26,7 +26,7 @@ func (s *Server) handleDidOpen(msg *jsonRPCMessage) {
 	}
 	s.docIndex.reopened(uri)
 	s.indexDocumentMaybeAsync(uri, text)
-	if s.cfg.DiagnosticsEnabled {
+	if s.config().DiagnosticsEnabled {
 		s.publishDiagnostics(doc)
 	}
 }
@@ -80,7 +80,7 @@ func (s *Server) documentChanged(doc document.Snapshot) {
 		return
 	}
 	s.indexDocumentMaybeAsync(doc.URI, doc.Text)
-	if s.cfg.DiagnosticsEnabled {
+	if s.config().DiagnosticsEnabled {
 		s.scheduleDiagnostics(doc.URI)
 	}
 }
@@ -142,7 +142,7 @@ func (s *Server) handleDidSave(msg *jsonRPCMessage) {
 		s.session.Components().Invalidate()
 	}
 	s.goSafe("container.Analyze", s.container.Analyze)
-	if s.cfg.DiagnosticsEnabled {
+	if s.config().DiagnosticsEnabled {
 		s.goSafe("diagnostics.RunTools", func() {
 			filePath := symbols.URIToPath(uri)
 			// PHPStan and Pint run on .php files only: Pint would reformat a
