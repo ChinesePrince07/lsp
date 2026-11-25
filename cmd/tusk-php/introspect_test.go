@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -60,5 +61,16 @@ func TestIntrospectReadsTheFileWithTheProjectsPHPVersion(t *testing.T) {
 		if got := strings.Contains(out, "syntax-error"); got != tc.syntaxError {
 			t.Errorf("PHP %s: a function named match is a syntax error = %v, want %v\n%s", tc.php, got, tc.syntaxError, out)
 		}
+	}
+}
+
+func TestIntrospectCountsALoneCRAsALineBreak(t *testing.T) {
+	root := writeProject(t, map[string]string{
+		"composer.json": `{}`,
+		"a.php":         "<?php\r\rundefined_fn();\r",
+	})
+	out := introspectOutput(t, filepath.Join(root, "a.php"))
+	if !regexp.MustCompile(`line 3 +unknown-function`).MatchString(out) {
+		t.Errorf("introspect reports the unknown function on line 3:\n%s", out)
 	}
 }

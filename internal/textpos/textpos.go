@@ -4,6 +4,12 @@
 // the MCP server convert at their edge. The LSP's protocol.Position and
 // protocol.Range are aliases of these types, so the engine and the server
 // share values without copying.
+//
+// Lines are those the LSP counts: \n, \r\n and a lone \r each end one. The
+// engine splits lines on \n only, so the text it reads must already have its
+// lone \r turned into \n. CoreText does that without changing any byte
+// offset, and ReadText reads a file through it, so that every reader of PHP
+// source from disk gets the same lines as the client and positions agree.
 package textpos
 
 // Position is a zero-based line and the byte column on it.

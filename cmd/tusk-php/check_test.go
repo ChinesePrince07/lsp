@@ -90,6 +90,18 @@ func TestCheckCommand(t *testing.T) {
 	}
 }
 
+func TestCheckCountsALoneCRAsALineBreak(t *testing.T) {
+	root := writeProject(t, map[string]string{
+		"composer.json": `{}`,
+		"a.php":         "<?php\r\r// é\r\rfunction known() {}\r  undefined_fn();\r",
+	})
+	_, out, _ := check(t, "--root", root)
+	want := "a.php:6:3: warning unknown-function: Unknown function 'undefined_fn'\n"
+	if out != want {
+		t.Errorf("got %q, want %q", out, want)
+	}
+}
+
 // --exclude leaves out files by a directory or file name anywhere in the path,
 // or by a path from the root.
 func TestCheckExclude(t *testing.T) {

@@ -21,6 +21,7 @@ import (
 	"github.com/Tusk-PHP/lsp/internal/session"
 	"github.com/Tusk-PHP/lsp/internal/strict"
 	"github.com/Tusk-PHP/lsp/internal/symbols"
+	"github.com/Tusk-PHP/lsp/internal/textpos"
 	"github.com/Tusk-PHP/lsp/internal/unuseddeps"
 	"github.com/Tusk-PHP/lsp/internal/workspace"
 )
@@ -70,12 +71,12 @@ func main() {
 		os.Exit(0)
 	}
 	if *parseFile != "" {
-		src, err := os.ReadFile(*parseFile)
+		src, err := textpos.ReadText(*parseFile)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Error reading file: %v\n", err)
 			os.Exit(1)
 		}
-		result := parser.New().Parse(string(src))
+		result := parser.New().Parse(src)
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
 		if err := enc.Encode(result); err != nil {
@@ -210,11 +211,10 @@ func runIntrospect(args []string) error {
 	}
 
 	// Read the file source from disk.
-	srcBytes, err := os.ReadFile(absFile)
+	source, err := textpos.ReadText(absFile)
 	if err != nil {
 		return fmt.Errorf("reading file %s: %w", absFile, err)
 	}
-	source := string(srcBytes)
 
 	// Derive the URI that the index uses as a key.
 	// workspace.Build indexes files with "file://" + absPath, which on Unix
