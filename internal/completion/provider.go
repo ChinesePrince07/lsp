@@ -860,6 +860,24 @@ func (p *Provider) completeGlobal(prefix string, rk nameRanker, file *parser.Fil
 		}
 	}
 	var imports *importPlanner
+	constants := map[string]constantSlot{}
+	addConstant := func(sym *symbols.Symbol, label string, reach constantReach) {
+		slot, seen := constants[label]
+		if seen && slot.reach >= reach {
+			return
+		}
+		if !seen {
+			slot.at = len(items)
+			items = append(items, protocol.CompletionItem{})
+		}
+		items[slot.at] = constantItem(sym, label, rk)
+		constants[label] = constantSlot{at: slot.at, reach: reach}
+	}
+	for _, u := range importedConstants(file, lsearch) {
+		if sym := p.index.Lookup(u.FullName); sym != nil && sym.Kind == symbols.KindConstant && sym.ParentFQN == "" {
+			addConstant(sym, u.Alias, reachImported)
+		}
+	}
 	for _, sym := range p.index.SearchByPrefix(search) {
 		// In standalone context only show callable/referenceable symbols:
 		// functions, classes, interfaces, enums, traits
@@ -884,6 +902,13 @@ func (p *Provider) completeGlobal(prefix string, rk nameRanker, file *parser.Fil
 			item.InsertText = sym.Name + "($0)"
 			item.InsertTextFormat = 2
 			items = append(items, item)
+		case symbols.KindConstant:
+			if sym.ParentFQN != "" {
+				continue
+			}
+			if reach, ok := unqualifiedReach(sym.FQN, file); ok {
+				addConstant(sym, sym.Name, reach)
+			}
 		case symbols.KindClass, symbols.KindInterface, symbols.KindEnum, symbols.KindTrait:
 			// Only show type-level symbols when user is actively typing a name
 			if search != "" {
@@ -901,6 +926,57 @@ func (p *Provider) completeGlobal(prefix string, rk nameRanker, file *parser.Fil
 		}
 	}
 	return items
+}
+
+func importedConstants(file *parser.FileNode, lsearch string) []parser.UseNode {
+	if file == nil {
+		return nil
+	}
+	var uses []parser.UseNode
+	for _, u := range file.Uses {
+		if u.Kind == "const" && strings.HasPrefix(strings.ToLower(u.Alias), lsearch) {
+			uses = append(uses, u)
+		}
+	}
+	return uses
+}
+
+// constantReach is how a bare constant name reaches a constant, in the order
+// PHP tries them: an import first, then the current namespace, then the
+// global namespace.
+type constantReach int
+
+const (
+	reachGlobal constantReach = iota
+	reachNamespace
+	reachImported
+)
+
+type constantSlot struct {
+	at    int
+	reach constantReach
+}
+
+func unqualifiedReach(fqn string, file *parser.FileNode) (constantReach, bool) {
+	ns := ""
+	if i := strings.LastIndexByte(fqn, '\\'); i >= 0 {
+		ns = fqn[:i]
+	}
+	switch {
+	case ns == "":
+		return reachGlobal, true
+	case file != nil && ns == file.Namespace:
+		return reachNamespace, true
+	}
+	return 0, false
+}
+
+func constantItem(sym *symbols.Symbol, label string, rk nameRanker) protocol.CompletionItem {
+	detail := sym.Type
+	if sym.Value != "" {
+		detail = sym.Value
+	}
+	return protocol.CompletionItem{Label: label, Kind: protocol.CompletionItemKindConstant, Detail: detail, SortText: rk.key(sym, label)}
 }
 
 func extractClassBefore(prefix, op string) string {
