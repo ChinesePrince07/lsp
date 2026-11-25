@@ -26,6 +26,8 @@ type Refreshed struct {
 	Failed         []string
 	Composer       bool
 	Config         *config.Config
+	Vendor         bool
+	VendorFiles    int
 	ProfileChanged bool
 	Profile        symbols.BuiltinProfile
 	ProfileSource  string
@@ -86,6 +88,7 @@ func (ws *Bootstrapped) Refresh(r Refresh) (Refreshed, error) {
 	manifest := filepath.Join(ws.RootPath, composerManifest)
 	configPath := ws.ConfigPath()
 	composerState := ws.ComposerStatePaths()
+	vendorState := ws.VendorStatePaths()
 	paths := make([]string, len(r.Paths))
 	profile := r.Profile
 	for i, path := range r.Paths {
@@ -108,6 +111,7 @@ func (ws *Bootstrapped) Refresh(r Refresh) (Refreshed, error) {
 		case path == configPath:
 		case slices.Contains(composerState, path):
 			out.Composer = true
+			out.Vendor = out.Vendor || slices.Contains(vendorState, path)
 		default:
 			found, err := ws.sourcesAt(path)
 			if err != nil {
@@ -142,6 +146,10 @@ func (ws *Bootstrapped) Refresh(r Refresh) (Refreshed, error) {
 	}
 	if out.Composer {
 		ws.rereadAutoload()
+	}
+	if out.Vendor {
+		out.VendorFiles = ws.IndexComposerDependencies()
+		ws.AnalyzeModels()
 	}
 	if profile {
 		if err := ws.refreshProfile(&out); err != nil {
