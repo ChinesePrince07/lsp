@@ -66,7 +66,8 @@ type Server struct {
 	// publishes orders diagnostics publishes (see publishDiagnostics).
 	publishes diagnosticsPublishes
 	// docIndex orders background indexing of open documents.
-	docIndex docIndexQueue
+	docIndex   docIndexQueue
+	clientURIs clientURIs
 	// diagSlots bounds how many background diagnostics passes run at once
 	// (see publishDiagnosticsInBackground).
 	diagSlots chan struct{}
