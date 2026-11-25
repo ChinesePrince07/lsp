@@ -1,6 +1,8 @@
 package symbols
 
 import (
+	"hash/maphash"
+	"os"
 	"slices"
 	"sort"
 	"strings"
@@ -167,6 +169,8 @@ type Index struct {
 	sortedNames          sortedKeys          // nameIndex's keys, for prefix search by name
 	sortedFQNs           sortedKeys          // FQNs of named class-likes, functions and constants, for prefix search by FQN
 	fileSource           map[string]indexedText
+	diskSources          map[string]diskSource
+	textSeed             maphash.Seed
 	ready                atomic.Bool // true once project + vendor indexing has completed at least once
 	generator            atomic.Pointer[classGeneratorHolder]
 	loader               atomic.Pointer[classLoaderHolder]
@@ -221,6 +225,8 @@ func NewIndex() *Index {
 		traitMap:             make(map[string][]string),
 		traitUsersMap:        make(map[string][]string),
 		fileSource:           make(map[string]indexedText),
+		diskSources:          make(map[string]diskSource),
+		textSeed:             maphash.MakeSeed(),
 		generatedURIs:        make(map[string]bool),
 		generatedFrom:        make(map[string][]string),
 		files:                fileTree{windows: hostWindows},
@@ -339,30 +345,58 @@ type indexedText struct {
 	ideHelper bool
 }
 
+type diskSource struct {
+	size   int
+	digest uint64
+}
+
+func (d diskSource) sameText(other diskSource) bool {
+	return d.size == other.size && d.digest == other.digest
+}
+
 func (idx *Index) IndexFileWithSource(uri string, source string, src SymbolSource) {
 	indexed := indexedText{text: source, from: src}
-	idx.mu.RLock()
-	previous, indexedBefore := idx.fileSource[uri]
-	idx.mu.RUnlock()
-	if indexedBefore && previous == indexed {
+	var disk diskSource
+	if src == SourceVendor {
+		disk = diskSource{size: len(source), digest: maphash.String(idx.textSeed, source)}
+	}
+	if idx.indexedAlready(uri, indexed, disk) {
 		return
 	}
 	file := parser.ParseFile(source)
 	if file == nil {
 		return
 	}
+	if src == SourceVendor {
+		file.Detach()
+	}
 	decls := fileDeclarations(uri, file)
 	idx.mu.Lock()
 	defer idx.mu.Unlock()
-	idx.replaceFileLocked(uri, indexed, decls)
+	idx.replaceFileLocked(uri, indexed, disk, decls)
 }
 
-func (idx *Index) replaceFileLocked(uri string, indexed indexedText, decls []*Symbol) {
+func (idx *Index) replaceFileLocked(uri string, indexed indexedText, disk diskSource, decls []*Symbol) {
 	foreign := idx.foreignMembersLocked(uri)
 	idx.removeFileSymbols(uri)
-	idx.fileSource[uri] = indexed
+	if indexed.from == SourceVendor {
+		idx.diskSources[uri] = disk
+	} else {
+		idx.fileSource[uri] = indexed
+	}
 	idx.addDeclarationsLocked(uri, decls, indexed.from)
 	idx.reattachForeignMembersLocked(foreign)
+}
+
+func (idx *Index) indexedAlready(uri string, indexed indexedText, disk diskSource) bool {
+	idx.mu.RLock()
+	defer idx.mu.RUnlock()
+	if indexed.from == SourceVendor {
+		previous, ok := idx.diskSources[uri]
+		return ok && previous.sameText(disk)
+	}
+	previous, ok := idx.fileSource[uri]
+	return ok && previous == indexed
 }
 
 // foreignMembersLocked returns, by class, the members other files added to
@@ -589,6 +623,7 @@ func (idx *Index) removeFileSymbols(uri string) {
 	}
 	delete(idx.fileSymbols, uri)
 	delete(idx.fileSource, uri)
+	delete(idx.diskSources, uri)
 	delete(idx.generatedURIs, uri)
 }
 
@@ -1649,13 +1684,23 @@ func (idx *Index) TemplateFileURIs() []string {
 	return uris
 }
 
-// GetFileSource returns the raw PHP source text stored for the given URI,
-// or an empty string if the URI has not been indexed or was removed.
-// This allows the analyzer to avoid re-reading files from disk.
+// GetFileSource returns the PHP source text of an indexed URI, or an empty
+// string if the URI has not been indexed, was removed, or its vendor file can
+// no longer be read. Vendor sources are read from disk on demand instead of
+// being kept in memory.
 func (idx *Index) GetFileSource(uri string) string {
 	idx.mu.RLock()
-	defer idx.mu.RUnlock()
-	return idx.fileSource[uri].text
+	entry, stored := idx.fileSource[uri]
+	_, onDisk := idx.diskSources[uri]
+	idx.mu.RUnlock()
+	if stored || !onDisk {
+		return entry.text
+	}
+	data, err := os.ReadFile(URIToPath(uri))
+	if err != nil {
+		return ""
+	}
+	return string(data)
 }
 
 // Ready reports whether at least one full workspace + composer indexing pass
