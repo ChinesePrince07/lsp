@@ -42,7 +42,7 @@ func (a *Analyzer) mayBeLocalVariable(ctx *sourcectx.NameContext) bool {
 }
 
 func mayName(tokens []parser.Token, i int, target *symbols.Symbol) bool {
-	return spelledLike(tokens[i], target) && (tokens[i].Kind != parser.TokenIdentifier || !namedArgumentLabel(tokens, i))
+	return spelledLike(tokens[i], target) && (tokens[i].Kind != parser.TokenIdentifier || (!namedArgumentLabel(tokens, i) && syntaxAllows(tokens, i, target.Kind)))
 }
 
 func spelledLike(tok parser.Token, target *symbols.Symbol) bool {
@@ -64,6 +64,25 @@ func writtenAs(written string, kind symbols.SymbolKind, name string) bool {
 		return strings.EqualFold(written, name)
 	}
 	return written == name
+}
+
+func syntaxAllows(tokens []parser.Token, i int, kind symbols.SymbolKind) bool {
+	prev := parser.PrevSignificant(tokens, i-1)
+	if prev >= 0 && tokens[prev].Kind == parser.TokenAmpersand {
+		if before := parser.PrevSignificant(tokens, prev-1); before >= 0 && tokens[before].Kind == parser.TokenFunction {
+			prev = before
+		}
+	}
+	if prev < 0 {
+		return true
+	}
+	switch tokens[prev].Kind {
+	case parser.TokenFunction:
+		return kind == symbols.KindFunction || kind == symbols.KindMethod
+	case parser.TokenArrow:
+		return kind == symbols.KindMethod || kind == symbols.KindProperty
+	}
+	return true
 }
 
 func namedArgumentLabel(tokens []parser.Token, i int) bool {

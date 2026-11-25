@@ -140,27 +140,40 @@ func (r *Resolver) ResolveClassName(name string, file *parser.FileNode) string {
 
 func (r *Resolver) resolveOneClassName(name string, file *parser.FileNode) string {
 	if strings.HasPrefix(name, "\\") {
-		return strings.TrimPrefix(name, "\\")
+		return r.declaredClassName(strings.TrimPrefix(name, "\\"))
 	}
 	if strings.HasPrefix(name, "?") {
 		name = name[1:]
 	}
 	parts := strings.SplitN(name, "\\", 2)
 	for _, u := range file.Uses {
-		if u.Alias == parts[0] {
+		if strings.EqualFold(u.Alias, parts[0]) {
 			if len(parts) > 1 {
-				return u.FullName + "\\" + parts[1]
+				return r.declaredClassName(u.FullName + "\\" + parts[1])
 			}
-			return u.FullName
+			return r.declaredClassName(u.FullName)
 		}
 	}
 	if file.Namespace != "" {
-		fqn := file.Namespace + "\\" + name
-		if r.Index.Lookup(fqn) != nil {
-			return fqn
+		if sym := r.classLike(file.Namespace + "\\" + name); sym != nil {
+			return sym.FQN
 		}
 	}
-	return name
+	return r.declaredClassName(name)
+}
+
+func (r *Resolver) declaredClassName(fqn string) string {
+	if sym := r.classLike(fqn); sym != nil {
+		return sym.FQN
+	}
+	return fqn
+}
+
+func (r *Resolver) classLike(fqn string) *symbols.Symbol {
+	if r.Index == nil {
+		return nil
+	}
+	return r.Index.LookupFold(fqn, (*symbols.Symbol).IsClassLike)
 }
 
 // classLike is the part of a class, trait, interface or enum that positions are
@@ -251,7 +264,13 @@ func FindEnclosingMethod(file *parser.FileNode, pos textpos.Position) *parser.Me
 // FindMember looks up a member (method, property, constant) on a class,
 // traversing the inheritance chain and traits via GetClassMembers.
 func (r *Resolver) FindMember(classFQN, memberName string) *symbols.Symbol {
-	if named := r.Index.ClassMembersNamed(classFQN, memberName); len(named) > 0 {
+	named := r.Index.ClassMembersNamed(classFQN, memberName)
+	for _, m := range named {
+		if m.Name == memberName || m.Name == "$"+memberName {
+			return m
+		}
+	}
+	if len(named) > 0 {
 		return named[0]
 	}
 	return nil
