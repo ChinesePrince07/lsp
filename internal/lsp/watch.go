@@ -151,7 +151,7 @@ func (s *Server) refreshWorkspace() {
 		}
 	}
 	if configChanged {
-		s.session.ReanalyzeSaved(s.docs.Text)
+		s.session.ReanalyzeSaved()
 	}
 	if len(result.Files) > 0 || result.Composer || result.ProfileChanged || configChanged {
 		s.republishOpenDocuments()
