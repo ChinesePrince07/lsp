@@ -63,6 +63,16 @@ class Holder {
         $label = 'a';
         $appended = $label .= $user;
         echo $appended; // outer variable of a compound assignment
+        $elvis = $repo->find('x') ?: $user;
+        echo $elvis; // elvis
+        $coalesced = $repo->find('x') ?? $user;
+        echo $coalesced; // coalesce
+        $fromNull = null ?? $repo->find('x');
+        echo $fromNull; // coalesce from null
+        $ternary = $user ? $user : null;
+        echo $ternary; // ternary with null
+        $unknown = $missing ?? $user;
+        echo $unknown; // coalesce with an unknown side
     }
 }
 `
@@ -91,6 +101,11 @@ class Holder {
 		{"$kept", "outer variable of a chained assignment", `App\Query`},
 		{"$n1", "outer variable of a chained new", `App\User`},
 		{"$appended", "outer variable of a compound assignment", ``},
+		{"$elvis", "elvis", `App\Query|App\User`},
+		{"$coalesced", "coalesce", `App\Query|App\User`},
+		{"$fromNull", "coalesce from null", `App\Query`},
+		{"$ternary", "ternary with null", `?App\User`},
+		{"$unknown", "coalesce with an unknown side", ``},
 	} {
 		if got := at(c.v, c.marker); got != c.want {
 			t.Errorf("%s (%s) = %q, want %q", c.v, c.marker, got, c.want)
