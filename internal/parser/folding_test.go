@@ -1,6 +1,9 @@
 package parser
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestExtractFoldingRanges(t *testing.T) {
 	source := `<?php
@@ -104,5 +107,29 @@ Route::get('/', [HomeController::class, 'index']);
 		if got.StartLine == 3 || got.StartLine == 4 {
 			t.Errorf("a namespace call folds as a namespace: %#v", got)
 		}
+	}
+}
+
+func TestNamespaceFoldsOnlyWhenANameOrBraceFollows(t *testing.T) {
+	for _, tc := range []struct {
+		name, source string
+		folds        bool
+	}{
+		{"a comment before the name", "<?php\nnamespace /* app */ App;\n\nclass A {}\n", true},
+		{"no name", "<?php\nnamespace;\n\n$a = 1;\n", false},
+		{"the end of the file", "<?php\n$a = 1;\n\nnamespace", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			line := strings.Count(tc.source[:strings.Index(tc.source, "namespace")], "\n")
+			folds := false
+			for _, got := range ExtractFoldingRanges(tc.source) {
+				if got.StartLine == line && got.Kind == "" {
+					folds = true
+				}
+			}
+			if folds != tc.folds {
+				t.Errorf("namespace on line %d folds = %v, want %v: %#v", line, folds, tc.folds, ExtractFoldingRanges(tc.source))
+			}
+		})
 	}
 }
