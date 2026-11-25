@@ -4,7 +4,7 @@ import "github.com/Tusk-PHP/lsp/internal/parser"
 
 func fileDeclarations(uri string, file *parser.FileNode) []*Symbol {
 	decls := make([]*Symbol, 0, len(file.Classes)+len(file.AnonymousClasses)+len(file.Interfaces)+
-		len(file.Traits)+len(file.Enums)+len(file.Constants)+len(file.Functions))
+		len(file.Traits)+len(file.Enums)+len(file.Constants)+len(file.Defines)+len(file.Functions))
 	for i := range file.Classes {
 		decls = append(decls, classSymbol(uri, &file.Classes[i]))
 	}
@@ -21,6 +21,7 @@ func fileDeclarations(uri string, file *parser.FileNode) []*Symbol {
 		decls = append(decls, enumSymbol(uri, &file.Enums[i]))
 	}
 	decls = appendGlobalConstants(decls, uri, file.Constants)
+	decls = appendGlobalConstants(decls, uri, file.Defines)
 	for i := range file.Functions {
 		decls = append(decls, FunctionSymbol(uri, &file.Functions[i]))
 	}

@@ -135,6 +135,7 @@ type MethodNode struct {
 
 type ConstantNode struct {
 	Name       string
+	FullName   string
 	Namespace  *NamespaceNode
 	Value      string
 	Type       TypeNode
@@ -263,6 +264,7 @@ type FileNode struct {
 	Enums            []EnumNode
 	Functions        []FunctionNode
 	Constants        []ConstantNode
+	Defines          []ConstantNode
 	Errors           []ParseError
 }
 

@@ -21,7 +21,7 @@ func appendGlobalConstants(decls []*Symbol, uri string, consts []parser.Constant
 		resolve := namespaceResolver(ns)
 		end := start
 		for ; end < len(consts) && consts[end].Namespace == ns; end++ {
-			decls = append(decls, constantSymbol(uri, buildFQN(ns.Name, consts[end].Name), "", &consts[end], resolve, ns.Uses))
+			decls = append(decls, constantSymbol(uri, consts[end].FullName, "", &consts[end], resolve, ns.Uses))
 		}
 		start = end
 	}
