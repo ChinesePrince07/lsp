@@ -7,6 +7,7 @@ import (
 
 	"github.com/Tusk-PHP/lsp/internal/document"
 	"github.com/Tusk-PHP/lsp/internal/parser"
+	"github.com/Tusk-PHP/lsp/internal/php/token"
 )
 
 func TestHandleSemanticTokensFull(t *testing.T) {
@@ -244,9 +245,10 @@ func TestSemanticTokensMarkEachNamespaceDeclarationsLastSegment(t *testing.T) {
 			[]at{{2, 14, len("Models")}, {4, 10, len("Lib")}}},
 		{"braced global block", "<?php\nnamespace App {\n}\nnamespace {\n}\n", []at{{1, 10, len("App")}}},
 		{"name at the end of the file", "<?php\nnamespace App\\Tail", []at{{1, 14, len("Tail")}}},
+		{"namespace operator", "<?php\nnamespace App\\Http;\nnamespace\\foo();\nfunction bar() {}\n", []at{{1, 14, len("Http")}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			data := buildSemanticTokens(parser.New().Parse(tc.source), document.NewColumns(tc.source, document.UTF16))
+			data := buildSemanticTokens(parser.New().Parse(tc.source), document.NewColumns(tc.source, document.UTF16), namespaceDeclarationTokens(tc.source, parser.ParseTree(tc.source, token.Latest)))
 			var got []at
 			line, char := 0, 0
 			for i := 0; i+4 < len(data); i += 5 {
