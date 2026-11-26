@@ -63,7 +63,7 @@ func newFeatures(indexed ...string) features {
 		idx.IndexFile(featureURI, text)
 	}
 	ca := container.NewContainerAnalyzer(idx, "/tmp", "none")
-	return features{idx: idx, a: analyzer.NewAnalyzer(idx, ca), hover: hover.NewProvider(idx, ca, "none"), comp: completion.NewProvider(idx, ca, "none"), hints: inlayhint.NewProvider(idx, ca), edits: new(int)}
+	return features{idx: idx, a: analyzer.NewAnalyzer(idx, ca), hover: hover.NewProvider(idx, ca, "none"), comp: completion.NewProvider(idx, ca, "none"), hints: inlayhint.NewProvider(idx), edits: new(int)}
 }
 
 func (f features) forgetParses(t *testing.T, source string) {

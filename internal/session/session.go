@@ -119,8 +119,7 @@ func New(ws *workspace.Bootstrapped, opts Options) *Session {
 	s.hover.SetArrayResolver(arrays)
 	s.hover.SetTypedChainResolver(s.typedExpression)
 
-	s.inlayHint = inlayhint.NewProvider(ws.Index, ws.Container)
-	s.inlayHint.SetTypedChainResolver(s.typedExpression)
+	s.inlayHint = inlayhint.NewProvider(ws.Index)
 
 	s.analyzer = analyzer.NewAnalyzer(ws.Index, ws.Container)
 	s.analyzer.SetChainResolver(s.expression)

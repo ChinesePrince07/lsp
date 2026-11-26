@@ -86,6 +86,23 @@ func (r *Resolver) ReceiverTypeAt(source string, pos textpos.Position, file *par
 	return recv.Type
 }
 
+func (r *Resolver) NodeType(file *parser.FileNode, e ast.Expr) ResolvedType {
+	t, ctx := r.nodeContext(file, e)
+	return r.typeOf(t, e, nil, ctx)
+}
+
+func (r *Resolver) ReceiverNodeType(file *parser.FileNode, e ast.Expr) ResolvedType {
+	t, ctx := r.nodeContext(file, e)
+	return r.receiverType(t, e, ctx)
+}
+
+func (r *Resolver) nodeContext(file *parser.FileNode, e ast.Expr) (*syntaxTree, ExprContext) {
+	lines := r.Lines(file.Source)
+	t := r.syntaxTree(lines, file)
+	line, col := t.lines.Position(e.Bounds().Start)
+	return t, ExprContext{Lines: lines, Pos: textpos.Position{Line: line, Character: col}, File: file}
+}
+
 func (r *Resolver) delegatedType(t *syntaxTree, e ast.Expr, ctx ExprContext) ResolvedType {
 	if r.TypedChainResolver != nil && ctx.File != nil {
 		return r.TypedChainResolver(r, t.text(e), r.JoinLines(ctx.Lines), ctx.Pos, ctx.File)
