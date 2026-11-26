@@ -52,6 +52,7 @@ type Symbol struct {
 	IsAbstract    bool
 	IsFinal       bool
 	IsReadonly    bool
+	ReturnsByRef  bool
 	Type          string
 	DocComment    string
 	ParentFQN     string

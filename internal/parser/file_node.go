@@ -364,6 +364,7 @@ func (b *fileNodeBuilder) function(fn *ast.FunctionDecl) FunctionNode {
 		Attributes: b.attributes(fn.Attrs),
 		EndLine:    b.endLine(fn.Span),
 		ReturnType: TypeNode{Name: b.typeText(fn.ReturnType)},
+		ByRef:      fn.ByRef,
 		DocComment: b.doc(fn.Doc),
 		Params:     b.params(fn.Params),
 	}
@@ -535,6 +536,7 @@ func (b *fileNodeBuilder) method(m *ast.Method) MethodNode {
 		IsStatic:   mods.static,
 		IsAbstract: mods.abstract,
 		IsFinal:    mods.final,
+		ByRef:      m.ByRef,
 		DocComment: b.doc(m.Doc),
 		EndLine:    b.endLine(m.Span),
 	}

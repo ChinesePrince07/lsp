@@ -127,6 +127,7 @@ type MethodNode struct {
 	IsStatic   bool
 	IsAbstract bool
 	IsFinal    bool
+	ByRef      bool
 	DocComment string
 	StartLine  int
 	StartCol   int
@@ -245,6 +246,7 @@ type FunctionNode struct {
 	Namespace  *NamespaceNode
 	Params     []ParamNode
 	ReturnType TypeNode
+	ByRef      bool
 	StartLine  int
 	StartCol   int
 	DocComment string

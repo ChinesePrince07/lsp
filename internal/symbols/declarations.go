@@ -97,7 +97,7 @@ func enumSymbol(uri string, en *parser.EnumNode) *Symbol {
 // file, with its names resolved against that file's namespace and imports.
 func FunctionSymbol(uri string, fn *parser.FunctionNode) *Symbol {
 	resolve := namespaceResolver(fn.Namespace)
-	sym := &Symbol{Name: fn.Name, FQN: fn.FullName, Kind: KindFunction, URI: uri, ReturnType: resolve(fn.ReturnType.Name),
+	sym := &Symbol{Name: fn.Name, FQN: fn.FullName, Kind: KindFunction, URI: uri, ReturnType: resolve(fn.ReturnType.Name), ReturnsByRef: fn.ByRef,
 		Attributes: indexAttributes(fn.Attributes, resolve),
 		DocComment: qualifyDocTypes(fn.DocComment, fn.Namespace.Uses), Range: symRange(fn.StartLine, fn.StartCol, len(fn.Name))}
 	sym.Templates = docTemplates(sym.DocComment, resolve)
@@ -113,19 +113,20 @@ func FunctionSymbol(uri string, fn *parser.FunctionNode) *Symbol {
 func addMethods(uri string, parent *Symbol, methods []parser.MethodNode, resolve func(string) string, uses []parser.UseNode) {
 	for _, m := range methods {
 		ms := &Symbol{
-			Name:       m.Name,
-			FQN:        parent.FQN + "::" + m.Name,
-			Kind:       KindMethod,
-			Attributes: indexAttributes(m.Attributes, resolve),
-			URI:        uri,
-			Visibility: m.Visibility,
-			IsStatic:   m.IsStatic,
-			IsAbstract: m.IsAbstract,
-			IsFinal:    m.IsFinal,
-			ReturnType: resolve(m.ReturnType.Name),
-			DocComment: qualifyDocTypes(m.DocComment, uses),
-			ParentFQN:  parent.FQN,
-			Range:      symRange(m.StartLine, m.StartCol, len(m.Name)),
+			Name:         m.Name,
+			FQN:          parent.FQN + "::" + m.Name,
+			Kind:         KindMethod,
+			Attributes:   indexAttributes(m.Attributes, resolve),
+			URI:          uri,
+			Visibility:   m.Visibility,
+			IsStatic:     m.IsStatic,
+			IsAbstract:   m.IsAbstract,
+			IsFinal:      m.IsFinal,
+			ReturnsByRef: m.ByRef,
+			ReturnType:   resolve(m.ReturnType.Name),
+			DocComment:   qualifyDocTypes(m.DocComment, uses),
+			ParentFQN:    parent.FQN,
+			Range:        symRange(m.StartLine, m.StartCol, len(m.Name)),
 		}
 		ms.Templates = docTemplates(ms.DocComment, resolve)
 		for _, p := range m.Params {
