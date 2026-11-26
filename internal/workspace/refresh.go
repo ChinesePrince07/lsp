@@ -9,6 +9,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/Tusk-PHP/lsp/internal/textpos"
+
 	"github.com/Tusk-PHP/lsp/internal/config"
 	"github.com/Tusk-PHP/lsp/internal/symbols"
 )
@@ -219,7 +221,7 @@ func (ws *Bootstrapped) sourcesAt(path string) ([]string, error) {
 
 func (ws *Bootstrapped) refreshFile(path, uri string) (bool, error) {
 	vendor := ws.IsVendorFile(uri)
-	content, err := os.ReadFile(path)
+	content, err := textpos.ReadText(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		if !ws.Index.HasFile(uri) {
 			return false, nil
@@ -234,13 +236,13 @@ func (ws *Bootstrapped) refreshFile(path, uri string) (bool, error) {
 		return false, fmt.Errorf("re-index %s: %w", path, err)
 	}
 	if vendor {
-		ws.Index.IndexFileWithSource(uri, string(content), symbols.SourceVendor)
+		ws.Index.IndexFileWithSource(uri, content, symbols.SourceVendor)
 		ws.forgetProjectFile(uri)
 		return true, nil
 	}
 	if !ws.Index.HasFile(uri) && !ws.projectFiles.admitCreated(path) {
 		return false, nil
 	}
-	ws.IndexFile(uri, string(content))
+	ws.IndexFile(uri, content)
 	return true, nil
 }

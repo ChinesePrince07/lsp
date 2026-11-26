@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/Tusk-PHP/lsp/internal/config"
+	"github.com/Tusk-PHP/lsp/internal/symbols"
 )
 
 func excluding(paths ...string) *config.Config {
@@ -31,6 +32,20 @@ func TestRescopeKeepsFilesUnderAComposerPackageDirectory(t *testing.T) {
 	out := refreshWith(t, ws, excluding("vendor"), root)
 	if !ws.Index.HasFile(client) || slices.Contains(out.Files, client) {
 		t.Errorf("a file under a Composer package's PSR-4 directory stays indexed when vendor is excluded again: %v", out.Files)
+	}
+}
+
+func TestRescopeReadsALoneCRAsALineBreak(t *testing.T) {
+	ws, root := newRefreshWorkspace(t, excluding("vendor", "legacy"), map[string]string{
+		"legacy/Old.php": "<?php\rnamespace Legacy;\rclass Old {}\r",
+	})
+	refreshWith(t, ws, excluding("vendor"), root)
+	uri := symbols.PathToURI(filepath.Join(root, "legacy/Old.php"))
+	if got := ws.Index.GetFileSource(uri); got != "<?php\nnamespace Legacy;\nclass Old {}\n" {
+		t.Errorf("a file that comes into scope is indexed on the editor's lines: %q", got)
+	}
+	if ws.Index.Lookup(`Legacy\Old`) == nil {
+		t.Error("the namespace after a lone CR applies to the class")
 	}
 }
 

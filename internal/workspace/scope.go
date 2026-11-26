@@ -4,13 +4,13 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/Tusk-PHP/lsp/internal/config"
 	"github.com/Tusk-PHP/lsp/internal/symbols"
+	"github.com/Tusk-PHP/lsp/internal/textpos"
 )
 
 func walkScope(root string, exclude excludeRules, admit func(path string) bool, visit func(path string)) bool {
@@ -68,7 +68,7 @@ func (ws *Bootstrapped) rescope(old, next *settings, editorOwns func(path string
 		if _, stayed := was[path]; stayed || editorOwns(path) || ws.Index.HasFile(uri) {
 			continue
 		}
-		content, err := os.ReadFile(path)
+		content, err := textpos.ReadText(path)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
@@ -77,7 +77,7 @@ func (ws *Bootstrapped) rescope(old, next *settings, editorOwns func(path string
 			out.Failed = append(out.Failed, path)
 			continue
 		}
-		ws.IndexFile(uri, string(content))
+		ws.IndexFile(uri, content)
 		out.Files = append(out.Files, uri)
 		if editorOwns(path) {
 			out.EditorOpened = append(out.EditorOpened, uri)
