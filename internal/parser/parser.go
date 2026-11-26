@@ -337,9 +337,15 @@ func IsIdentByte(b byte) bool {
 	return b == '_' || (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b >= 0x80
 }
 
+// Text outside <?php … ?> is inline HTML and produces no tokens. A source
+// with no open tag at all (a snippet) is read as PHP throughout.
 func tokenize(source string) ([]Token, []ParseError) {
+	return tokenizeFrom(source, HasOpenTag(source))
+}
+
+func tokenizeFrom(source string, inHTML bool) ([]Token, []ParseError) {
 	tokens := make([]Token, 0, len(source)/4)
-	errors := lex(source, func(tok Token) bool {
+	errors := lex(source, inHTML, func(tok Token) bool {
 		tokens = append(tokens, tok)
 		return true
 	})
@@ -349,19 +355,16 @@ func tokenize(source string) ([]Token, []ParseError) {
 // ScanTokens calls visit with each token of source, in order, until visit
 // returns false. It keeps no tokens, for a reader that looks at each once.
 func ScanTokens(source string, visit func(Token) bool) {
-	lex(source, visit)
+	lex(source, HasOpenTag(source), visit)
 }
 
-func lex(source string, emit func(Token) bool) []ParseError {
+func lex(source string, inHTML bool, emit func(Token) bool) []ParseError {
 	var errors []ParseError
 	stopped := false
 	push := func(tok Token) {
 		stopped = !emit(tok)
 	}
 	line, col, offset := 0, 0, 0
-	// Text outside <?php … ?> is inline HTML and produces no tokens. A source
-	// with no open tag at all (a snippet) is read as PHP throughout.
-	inHTML := HasOpenTag(source)
 
 	for offset < len(source) && !stopped {
 		if inHTML {
