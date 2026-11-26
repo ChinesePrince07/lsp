@@ -6,6 +6,7 @@ import (
 
 	"github.com/Tusk-PHP/lsp/internal/parser"
 	"github.com/Tusk-PHP/lsp/internal/php/ast"
+	"github.com/Tusk-PHP/lsp/internal/scope"
 	"github.com/Tusk-PHP/lsp/internal/textpos"
 )
 
@@ -18,6 +19,24 @@ func (vs variableScope) assignedValue(t *syntaxTree, line int, varName string) (
 		return t.assignmentStartingLine(line, varName)
 	}
 	return t.assignmentAt(t.offset(w.At), varName)
+}
+
+func (r *Resolver) AssignedValue(file *parser.FileNode, v *ast.Variable) (ast.Expr, bool) {
+	lines := r.Lines(file.Source)
+	t := r.syntaxTree(lines, file)
+	name := t.text(v)
+	line, col := t.lines.Position(v.Start)
+	vs := r.variableScopeAt(name, lines, textpos.Position{Line: line, Character: col})
+	b, reach := vs.binding, vs.reach
+	if b == nil || reach.OnWrite || !reach.Single() || reach.Latest == scope.NoWrite {
+		return nil, false
+	}
+	site := b.Site(reach.Latest)
+	a, ok := writeScope(b, reach.Latest, &site).assignedValue(t, site.At.Line, name)
+	if !ok || len(a.path) > 0 {
+		return nil, false
+	}
+	return a.value, true
 }
 
 func (r *Resolver) assignedType(varName string, t *syntaxTree, a assignment, lines []string, pos textpos.Position, file *parser.FileNode) (ResolvedType, bool) {

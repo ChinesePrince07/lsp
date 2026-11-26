@@ -30,7 +30,7 @@ func TestAMigrationWithLoneCRsEndsItsCommentsAtTheLineBreak(t *testing.T) {
 func TestAConfigFileWithLoneCRsGivesItsKeys(t *testing.T) {
 	root := t.TempDir()
 	writeProjectFile(t, filepath.Join(root, "config", "app.php"), "<?php\rreturn [\r    'name' => 'Shop',\r];\r")
-	fields := NewFrameworkArrayResolver(symbols.NewIndex(), root, "laravel").ResolveCallReturnKeys("config('app')", "")
+	fields := NewFrameworkArrayResolver(symbols.NewIndex(), root, "laravel").ConfigKeys("app")
 	if len(fields) != 1 || fields[0].Key != "name" {
 		t.Fatalf("config('app') has the key name: %+v", fields)
 	}

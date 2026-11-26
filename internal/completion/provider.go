@@ -158,8 +158,8 @@ func (p *Provider) GetCompletions(uri, source string, pos protocol.Position) []p
 		}
 	}
 	if dim, ok := ctx.StringDim(); ok {
-		if keys, ok := arrayKeyContextOf(ctx.File.Source, dim); ok {
-			return sanitizeCompletions(p.completeArrayKeys(source, pos, keys, file))
+		if keys, ok := arrayKeyContextOf(dim); ok {
+			return sanitizeCompletions(p.completeArrayKeys(r, file, keys))
 		}
 		if configCtx := configResultContext(ctx.File.Source, dim); configCtx != nil {
 			return sanitizeCompletions(p.completeConfigResultKeys(configCtx))
