@@ -100,15 +100,24 @@ func (r *InvalidBuilderArgRule) checkCall(syntax *fileSyntax, call memberReferen
 	if first == nil {
 		return nil
 	}
-	if relation, ok := syntax.stringLiteral(first); ok && onNameLine(first) {
-		if second := syntax.argument(args, 1, "column"); second != nil && method.RelatedModelColumn {
+	name, named := syntax.stringLiteral(first)
+	named = named && onNameLine(first)
+	if i, ok := method.SecondNameAt(len(args)); ok {
+		if second := syntax.argument(args, i, method.SecondParameter()); second != nil {
 			if column, ok := syntax.stringLiteral(second); ok && onNameLine(second) {
 				startCol, endCol := syntax.stringContent(second)
-				add(r.validateAggregateSecondArg(relation, column, lineNum, startCol, endCol, owner, file))
+				switch {
+				case method.Second != frameworklaravel.RelatedModelColumn:
+					add(r.validateArg(method, column, at, startCol, endCol, file, joins))
+				case named:
+					add(r.validateAggregateSecondArg(name, column, lineNum, startCol, endCol, owner, file))
+				}
 			}
 		}
+	}
+	if named {
 		startCol, endCol := syntax.stringContent(first)
-		add(r.validateArg(method, relation, at, startCol, endCol, file, joins))
+		add(r.validateArg(method, name, at, startCol, endCol, file, joins))
 	}
 	if array, ok := first.(*ast.Array); ok && onNameLine(array) {
 		for _, item := range array.Items {
