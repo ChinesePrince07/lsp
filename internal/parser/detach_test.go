@@ -121,6 +121,9 @@ func TestDetachReachesEveryKindInTheFileNode(t *testing.T) {
 		case reflect.Struct:
 			for i := range ty.NumField() {
 				f := ty.Field(i)
+				if ty == reflect.TypeOf(FileNode{}) && f.Name == "Tree" {
+					continue
+				}
 				if !f.IsExported() && typeHoldsStrings(f.Type) {
 					t.Errorf("%s.%s is unexported, so Detach can't set its strings", path, f.Name)
 				}
@@ -153,5 +156,16 @@ func TestCollectStringsFollowsPointersOnce(t *testing.T) {
 	}
 	if !typeHoldsStrings(reflect.TypeOf(detachSample{})) || typeHoldsStrings(reflect.TypeOf([]int{})) {
 		t.Error("a type holds strings when any field, element or pointee does")
+	}
+}
+
+func TestDetachDropsTheSourceAndTree(t *testing.T) {
+	file := ParseFile("<?php\nclass A {}\n", token.Latest)
+	if file.Source == "" || file.Tree == nil {
+		t.Fatal("a parsed file keeps its source and tree")
+	}
+	file.Detach()
+	if file.Source != "" || file.Tree != nil {
+		t.Errorf("a detached file keeps its source or tree: %q %v", file.Source, file.Tree)
 	}
 }

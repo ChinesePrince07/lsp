@@ -9,6 +9,7 @@ import (
 // Detach copies every string in f into one new allocation, so the tree no
 // longer keeps the source it was parsed from alive.
 func (f *FileNode) Detach() {
+	f.Source, f.Tree = "", nil
 	var fields []reflect.Value
 	size := 0
 	collectStrings(reflect.ValueOf(f).Elem(), map[uintptr]bool{}, func(s reflect.Value) {

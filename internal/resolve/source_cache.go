@@ -35,6 +35,9 @@ type fileState struct {
 	docOnce sync.Once
 	doc     *scope.Document
 
+	treeMu sync.Mutex
+	tree   *syntaxTree
+
 	mu           sync.Mutex
 	closureMemos generationMemo[*scope.Scope, closureMemo]
 	varMemos     generationMemo[varMemoKey, ResolvedType]
