@@ -11,10 +11,10 @@ import (
 func aliased(v reflect.Value, lo, hi uintptr, path string, seen map[uintptr]bool, found *[]string) {
 	switch v.Kind() {
 	case reflect.String:
-		if s := v.String(); s != "" {
-			if p := uintptr(unsafe.Pointer(unsafe.StringData(s))); p >= lo && p < hi {
-				*found = append(*found, path)
-			}
+		// An empty string sliced from the source still points into it and
+		// keeps it alive, so it counts too.
+		if p := uintptr(unsafe.Pointer(unsafe.StringData(v.String()))); p >= lo && p < hi {
+			*found = append(*found, path)
 		}
 	case reflect.Struct:
 		for i := range v.NumField() {
