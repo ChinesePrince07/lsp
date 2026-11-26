@@ -304,6 +304,7 @@ func TestUnusedPrivateStaysQuietOnDynamicAccess(t *testing.T) {
 		"array() callable":           "call_user_func(array($this, $name));",
 		"class-name callable":        "call_user_func([self::class, $name]);",
 		"own class-name callable":    "call_user_func([Foo::class, $name]);",
+		"qualified own class-name":   "call_user_func([\\Foo::class, $name]);",
 		"__CLASS__ callable":         "call_user_func([__CLASS__, $name]);",
 		"computed callable name":     "call_user_func([static::class, 'help' . $name]);",
 		"interpolated callable name": `call_user_func([$this, "help$name"]);`,
@@ -382,13 +383,21 @@ func TestUnusedPrivateMethodNameVariables(t *testing.T) {
 		{"an interpolated string that starts with a variable", `$m = "$key"; return $this->$m();`, nil},
 		{"an array left open", "$m = 'format_'; $a = [$m; return $this->$m();", []string{"Private method 'Foo::helper' is never used"}},
 	} {
-		src := "<?php\nclass Foo {\n    private function helper(): void {}\n    private function format_x(): void {}\n    public function run(string $key, array $keys) { " + c.body + " }\n}\n"
-		got := unusedPrivateMessages(src, nil)
-		got = slices.DeleteFunc(got, func(m string) bool { return m == "Private method 'Foo::format_x' is never used" })
-		if !slices.Equal(got, c.want) {
+		if got := methodNameVariableMessages("string $key, array $keys", c.body); !slices.Equal(got, c.want) {
 			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
 		}
 	}
+	for _, params := range []string{`#[\SensitiveParameter] $m`, `#[\SensitiveParameter] string $key, $m`} {
+		if got := methodNameVariableMessages(params, "$m = 'format_'; return $this->$m();"); len(got) != 0 {
+			t.Errorf("parameters %s: got %q, want none", params, got)
+		}
+	}
+}
+
+func methodNameVariableMessages(params, body string) []string {
+	src := "<?php\nclass Foo {\n    private function helper(): void {}\n    private function format_x(): void {}\n    public function run(" + params + ") { " + body + " }\n}\n"
+	got := unusedPrivateMessages(src, nil)
+	return slices.DeleteFunc(got, func(m string) bool { return m == "Private method 'Foo::format_x' is never used" })
 }
 
 func TestUnusedPrivateStillReportsBesideArraysThatAreNotDynamicCallables(t *testing.T) {
@@ -478,35 +487,36 @@ func TestUnusedPrivateCountsReflectionOfItsOwnClass(t *testing.T) {
 		body string
 		want []string
 	}{
-		"get_object_vars($this)":                {"return get_object_vars( $this );", []string{method, constant}},
-		"get_class_vars(self::class)":           {"return \\get_class_vars(self::class);", []string{method, constant}},
-		"(array) $this":                         {"return (array) $this;", []string{method, constant}},
-		"(array) $this before a ternary":        {"return (array) $this ?: [];", []string{method, constant}},
-		"foreach ($this as ...)":                {"foreach ($this as $k => $v) {} return [];", []string{method, constant}},
-		"get_class_methods($this)":              {"return get_class_methods($this);", []string{property, constant}},
-		"get_class_methods(self::class)":        {"return get_class_methods(SELF::class);", []string{property, constant}},
-		"get_class_methods(static::class)":      {"return get_class_methods(static::class);", []string{property, constant}},
-		"get_class_methods(__CLASS__)":          {"return get_class_methods(__CLASS__);", []string{property, constant}},
-		"new ReflectionClass($this)":            {"return (new ReflectionClass($this))->getMethods();", nil},
-		"new \\ReflectionClass(self::class)":    {"$r = new \\ReflectionClass(self::class); return [];", nil},
-		"new ReflectionObject(static::class)":   {"$r = new ReflectionObject(static::class); return [];", nil},
-		"get_object_vars of another object":     {"return get_object_vars($other);", []string{method, property, constant}},
-		"get_object_vars of a property":         {"return get_object_vars($this->items);", []string{method, property, constant}},
-		"get_object_vars without a call":        {"return [get_object_vars];", []string{method, property, constant}},
-		"(array) of a property":                 {"return (array) $this->items;", []string{method, property, constant}},
-		"(array) of a nullsafe property":        {"return (array) $this?->items;", []string{method, property, constant}},
-		"(array) of an offset":                  {"return (array) $this[0];", []string{method, property, constant}},
-		"(array) of another variable":           {"return (array) $other;", []string{method, property, constant}},
-		"array() of $this":                      {"return array($this);", []string{method, property, constant}},
-		"(array) without parentheses around it": {"return [array, $this];", []string{method, property, constant}},
-		"(array) not closed":                    {"return (array $this);", []string{method, property, constant}},
-		"foreach over another variable":         {"foreach ($other as $v) {} return [];", []string{method, property, constant}},
-		"foreach over a property":               {"foreach ($this->items as $v) {} return [];", []string{method, property, constant}},
-		"foreach without parentheses":           {"return [foreach];", []string{method, property, constant}},
-		"get_class_methods of another class":    {"return get_class_methods(Other::class);", []string{method, property, constant}},
-		"get_class_methods with a second value": {"return get_class_methods($this, 1);", []string{method, property, constant}},
-		"ReflectionClass of another class":      {"$r = new ReflectionClass(Other::class); return [];", []string{method, property, constant}},
-		"ReflectionClass without new":           {"$r = ReflectionClass($this); return [];", []string{method, property, constant}},
+		"get_object_vars($this)":                 {"return get_object_vars( $this );", []string{method, constant}},
+		"get_class_vars(self::class)":            {"return \\get_class_vars(self::class);", []string{method, constant}},
+		"(array) $this":                          {"return (array) $this;", []string{method, constant}},
+		"(array) $this before a ternary":         {"return (array) $this ?: [];", []string{method, constant}},
+		"foreach ($this as ...)":                 {"foreach ($this as $k => $v) {} return [];", []string{method, constant}},
+		"get_class_methods($this)":               {"return get_class_methods($this);", []string{property, constant}},
+		"get_class_methods(self::class)":         {"return get_class_methods(SELF::class);", []string{property, constant}},
+		"get_class_methods(static::class)":       {"return get_class_methods(static::class);", []string{property, constant}},
+		"get_class_methods(__CLASS__)":           {"return get_class_methods(__CLASS__);", []string{property, constant}},
+		"new ReflectionClass($this)":             {"return (new ReflectionClass($this))->getMethods();", nil},
+		"new \\ReflectionClass(self::class)":     {"$r = new \\ReflectionClass(self::class); return [];", nil},
+		"new ReflectionObject(static::class)":    {"$r = new ReflectionObject(static::class); return [];", nil},
+		"get_object_vars of another object":      {"return get_object_vars($other);", []string{method, property, constant}},
+		"get_object_vars of a property":          {"return get_object_vars($this->items);", []string{method, property, constant}},
+		"get_object_vars without a call":         {"return [get_object_vars];", []string{method, property, constant}},
+		"(array) of a property":                  {"return (array) $this->items;", []string{method, property, constant}},
+		"(array) of a nullsafe property":         {"return (array) $this?->items;", []string{method, property, constant}},
+		"(array) of an offset":                   {"return (array) $this[0];", []string{method, property, constant}},
+		"(array) of another variable":            {"return (array) $other;", []string{method, property, constant}},
+		"array() of $this":                       {"return array($this);", []string{method, property, constant}},
+		"(array) without parentheses around it":  {"return [array, $this];", []string{method, property, constant}},
+		"(array) not closed":                     {"return (array $this);", []string{method, property, constant}},
+		"foreach over another variable":          {"foreach ($other as $v) {} return [];", []string{method, property, constant}},
+		"foreach over a property":                {"foreach ($this->items as $v) {} return [];", []string{method, property, constant}},
+		"foreach without parentheses":            {"return [foreach];", []string{method, property, constant}},
+		"get_class_methods of another class":     {"return get_class_methods(Other::class);", []string{method, property, constant}},
+		"get_class_methods of a qualified class": {"return get_class_methods(\\Other::class);", []string{method, property, constant}},
+		"get_class_methods with a second value":  {"return get_class_methods($this, 1);", []string{method, property, constant}},
+		"ReflectionClass of another class":       {"$r = new ReflectionClass(Other::class); return [];", []string{method, property, constant}},
+		"ReflectionClass without new":            {"$r = ReflectionClass($this); return [];", []string{method, property, constant}},
 	} {
 		src := "<?php\nclass Foo {\n    private const LIMIT = 1;\n    private string $value = '';\n    private function helper(): void {}\n    public function run($other): array { " + tc.body + " }\n}\n"
 		if got := unusedPrivateMessages(src, nil); !slices.Equal(got, tc.want) {
