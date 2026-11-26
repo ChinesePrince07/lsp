@@ -302,3 +302,10 @@ func TestTrueOrFalseIsNotTheLiteralTrue(t *testing.T) {
 		t.Errorf("true|false is bool, got %+v", got)
 	}
 }
+
+func TestAnUntypedCallableParameterIsWrittenAsMixed(t *testing.T) {
+	closure := ResolvedType{FQN: "Closure", Callable: &CallableType{Params: []ResolvedType{{}, {FQN: "int"}}}}
+	if got, want := closure.String(), "Closure(mixed, int)"; got != want {
+		t.Errorf("String = %q, want %q", got, want)
+	}
+}
