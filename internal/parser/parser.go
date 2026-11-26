@@ -13,9 +13,9 @@ func New() *PHPParser {
 
 // ParseResult holds the structured output of parsing a PHP file.
 type ParseResult struct {
-	Namespace string
-	Uses      []UseStatement
-	Classes   []ClassDef
+	Namespace  string
+	Namespaces []*NamespaceNode
+	Classes    []ClassDef
 	// AnonymousClasses are the `new class { ... }` expressions in the file,
 	// kept apart from Classes, whose entries are declarations.
 	AnonymousClasses []ClassDef
@@ -40,16 +40,10 @@ type ParseResult struct {
 	Calls callList
 }
 
-type UseStatement struct {
-	FullName string
-	Alias    string
-	Kind     string // "class", "function", "const"
-	Line     int
-}
-
 type ClassDef struct {
 	Name        string
 	FullName    string
+	Namespace   *NamespaceNode
 	Extends     string
 	Implements  []string
 	Traits      []string
@@ -76,6 +70,7 @@ type ClassDef struct {
 type InterfaceDef struct {
 	Name       string
 	FullName   string
+	Namespace  *NamespaceNode
 	Extends    []string
 	Methods    []MethodDef
 	Properties []PropertyDef
@@ -89,6 +84,7 @@ type InterfaceDef struct {
 type TraitDef struct {
 	Name        string
 	FullName    string
+	Namespace   *NamespaceNode
 	Properties  []PropertyDef
 	Methods     []MethodDef
 	Traits      []string
@@ -104,6 +100,7 @@ type TraitDef struct {
 type EnumDef struct {
 	Name        string
 	FullName    string
+	Namespace   *NamespaceNode
 	BackedType  string
 	Cases       []EnumCase
 	Methods     []MethodDef
@@ -131,6 +128,7 @@ type FunctionDef struct {
 	Attributes []AttributeDef
 	Name       string
 	FullName   string
+	Namespace  *NamespaceNode
 	Params     []ParamDef
 	ReturnType string
 	IsVariadic bool
@@ -198,6 +196,7 @@ type ConstantDef struct {
 	Attributes []AttributeDef
 	DocComment string
 	Line       int
+	Namespace  *NamespaceNode
 }
 
 type VariableDef struct {
@@ -793,6 +792,7 @@ func identifierToKind(word string) TokenKind {
 // the expression scanner to collect match expressions and call sites.
 func parseStructure(tokens []Token, result *ParseResult) {
 	p := &structParser{tokens: tokens, pos: 0, result: result}
+	p.enterNamespace(&NamespaceNode{})
 	p.parse()
 	p.parseAnonymousClasses()
 	// Expression scanner is a separate single-pass over the token stream.
@@ -814,7 +814,9 @@ type structParser struct {
 	traitRules   TraitAdaptations
 	// blocks holds the braces open at the top level: true for a braced
 	// namespace, false for any other block (if, else, try, …).
-	blocks []bool
+	blocks          []bool
+	namespace       *NamespaceNode
+	namespaceStarts []int
 }
 
 // inBlock reports whether the parser is inside a top-level block other than
@@ -1091,6 +1093,19 @@ func (p *structParser) takeAttributes() []AttributeDef {
 	return attrs
 }
 
+func (p *structParser) enterNamespace(ns *NamespaceNode) {
+	p.namespace = ns
+	p.namespaceStarts = append(p.namespaceStarts, p.pos)
+	p.result.Namespaces = append(p.result.Namespaces, ns)
+}
+
+func (p *structParser) qualify(name string) string {
+	if p.namespace.Name == "" {
+		return name
+	}
+	return p.namespace.Name + "\\" + name
+}
+
 func (p *structParser) parseNamespace() {
 	p.advance()
 	var parts []string
@@ -1106,6 +1121,7 @@ func (p *structParser) parseNamespace() {
 		}
 	}
 	p.result.Namespace = strings.Join(parts, "\\")
+	p.enterNamespace(&NamespaceNode{Name: p.result.Namespace})
 	p.expect(TokenSemicolon)
 }
 
@@ -1197,13 +1213,13 @@ func (p *structParser) addUse(fullName, alias, kind string, line int) {
 	if alias == "" {
 		alias = fullName[strings.LastIndex(fullName, "\\")+1:]
 	}
-	p.result.Uses = append(p.result.Uses, UseStatement{
-		FullName: fullName, Alias: alias, Kind: kind, Line: line,
+	p.namespace.Uses = append(p.namespace.Uses, UseNode{
+		FullName: fullName, Alias: alias, Kind: kind, StartLine: line,
 	})
 }
 
 func (p *structParser) parseClass(docComment string) {
-	cls := ClassDef{DocComment: docComment, Attributes: p.takeAttributes()}
+	cls := ClassDef{Namespace: p.namespace, DocComment: docComment, Attributes: p.takeAttributes()}
 	for {
 		switch p.peek().Kind {
 		case TokenAbstract:
@@ -1226,11 +1242,7 @@ afterMod:
 	if t, ok := p.expect(TokenIdentifier); ok {
 		cls.Name = t.Value
 		cls.Line = t.Line
-		if p.result.Namespace != "" {
-			cls.FullName = p.result.Namespace + "\\" + cls.Name
-		} else {
-			cls.FullName = cls.Name
-		}
+		cls.FullName = p.qualify(cls.Name)
 	}
 	if p.peek().Kind == TokenExtends {
 		p.advance()
@@ -1267,15 +1279,11 @@ afterMod:
 
 func (p *structParser) parseInterface(docComment string) {
 	p.advance()
-	iface := InterfaceDef{Attributes: p.takeAttributes(), DocComment: docComment}
+	iface := InterfaceDef{Namespace: p.namespace, Attributes: p.takeAttributes(), DocComment: docComment}
 	if t, ok := p.expect(TokenIdentifier); ok {
 		iface.Name = t.Value
 		iface.Line = t.Line
-		if p.result.Namespace != "" {
-			iface.FullName = p.result.Namespace + "\\" + iface.Name
-		} else {
-			iface.FullName = iface.Name
-		}
+		iface.FullName = p.qualify(iface.Name)
 	}
 	if p.peek().Kind == TokenExtends {
 		p.advance()
@@ -1302,15 +1310,11 @@ func (p *structParser) parseInterface(docComment string) {
 
 func (p *structParser) parseTrait(docComment string) {
 	p.advance()
-	trait := TraitDef{Attributes: p.takeAttributes(), DocComment: docComment}
+	trait := TraitDef{Namespace: p.namespace, Attributes: p.takeAttributes(), DocComment: docComment}
 	if t, ok := p.expect(TokenIdentifier); ok {
 		trait.Name = t.Value
 		trait.Line = t.Line
-		if p.result.Namespace != "" {
-			trait.FullName = p.result.Namespace + "\\" + trait.Name
-		} else {
-			trait.FullName = trait.Name
-		}
+		trait.FullName = p.qualify(trait.Name)
 	}
 	if _, ok := p.expect(TokenOpenBrace); !ok {
 		return
@@ -1322,15 +1326,11 @@ func (p *structParser) parseTrait(docComment string) {
 
 func (p *structParser) parseEnum(docComment string) {
 	p.advance()
-	e := EnumDef{DocComment: docComment, Attributes: p.takeAttributes()}
+	e := EnumDef{Namespace: p.namespace, DocComment: docComment, Attributes: p.takeAttributes()}
 	if t, ok := p.expect(TokenIdentifier); ok {
 		e.Name = t.Value
 		e.Line = t.Line
-		if p.result.Namespace != "" {
-			e.FullName = p.result.Namespace + "\\" + e.Name
-		} else {
-			e.FullName = e.Name
-		}
+		e.FullName = p.qualify(e.Name)
 	}
 	if p.peek().Kind == TokenColon {
 		p.advance()
@@ -1363,7 +1363,7 @@ func (p *structParser) parseEnum(docComment string) {
 
 func (p *structParser) parseFunction(docComment string) {
 	p.advance()
-	fn := FunctionDef{DocComment: docComment, Attributes: p.takeAttributes()}
+	fn := FunctionDef{Namespace: p.namespace, DocComment: docComment, Attributes: p.takeAttributes()}
 	// By-reference function: function &get()
 	if p.peek().Kind == TokenAmpersand {
 		p.advance()
@@ -1371,11 +1371,7 @@ func (p *structParser) parseFunction(docComment string) {
 	if t, ok := p.expect(TokenIdentifier); ok {
 		fn.Name = t.Value
 		fn.Line = t.Line
-		if p.result.Namespace != "" {
-			fn.FullName = p.result.Namespace + "\\" + fn.Name
-		} else {
-			fn.FullName = fn.Name
-		}
+		fn.FullName = p.qualify(fn.Name)
 	}
 	fn.Params = p.parseParams()
 	if p.peek().Kind == TokenColon {
@@ -1441,7 +1437,7 @@ func (p *structParser) collectNestedFunctions(start, end int) {
 
 func (p *structParser) parseConst(docComment string) {
 	p.advance()
-	c := ConstantDef{DocComment: docComment, Line: p.peek().Line}
+	c := ConstantDef{Namespace: p.namespace, DocComment: docComment, Line: p.peek().Line}
 	if t, ok := p.expect(TokenIdentifier); ok {
 		c.Name = t.Value
 	}
@@ -1705,7 +1701,7 @@ func (p *structParser) parseClassConstants(visibility string, attributes []Attri
 	}
 	var consts []ConstantDef
 	for isNameToken(p.peek()) {
-		c := ConstantDef{Name: p.peek().Value, Type: typeName, Visibility: visibility, Attributes: attributes, DocComment: docComment, Line: p.peek().Line}
+		c := ConstantDef{Namespace: p.namespace, Name: p.peek().Value, Type: typeName, Visibility: visibility, Attributes: attributes, DocComment: docComment, Line: p.peek().Line}
 		p.advance()
 		if p.peek().Kind == TokenEquals {
 			p.advance()
