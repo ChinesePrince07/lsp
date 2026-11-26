@@ -1,0 +1,58 @@
+package parser
+
+import (
+	"github.com/Tusk-PHP/lsp/internal/php/token"
+	"testing"
+)
+
+func TestResolveImportedName(t *testing.T) {
+	file := ParseFile(`<?php
+namespace App;
+use Vendor\Lib\Thing, Vendor\Lib as L;
+use function Vendor\helper as Thingy;
+`, token.Latest)
+	for name, want := range map[string]string{
+		"Thing":    `Vendor\Lib\Thing`,
+		"L\\Sub":   `Vendor\Lib\Sub`,
+		"\\Global": "Global",
+		"Local":    `App\Local`,
+		"Thingy":   `App\Thingy`,
+		"":         "",
+	} {
+		if got := file.ResolveClassName(name); got != want {
+			t.Errorf("%q: %q, want %q", name, got, want)
+		}
+	}
+	if got := ResolveImportedName("Thingy", "", file.Uses, "function"); got != `Vendor\helper` {
+		t.Errorf("function import: %q", got)
+	}
+	if got := ResolveImportedName("Plain", "", nil, "class"); got != "Plain" {
+		t.Errorf("global code: %q", got)
+	}
+}
+
+func TestResolveImportedNameMatchesAliasesIgnoringCase(t *testing.T) {
+	uses := []UseNode{{FullName: `Lib\Helpers`, Alias: "Helpers", Kind: "class"}, {FullName: `Lib\run`, Alias: "run", Kind: "function"}}
+	for _, c := range []struct{ name, kind, want string }{
+		{`helpers\go`, "class", `Lib\Helpers\go`},
+		{"HELPERS", "class", `Lib\Helpers`},
+		{"RUN", "function", `Lib\run`},
+		{"run", "class", `App\run`},
+	} {
+		if got := ResolveImportedName(c.name, "App", uses, c.kind); got != c.want {
+			t.Errorf("ResolveImportedName(%q, %q) = %q, want %q", c.name, c.kind, got, c.want)
+		}
+	}
+}
+
+func TestResolveImportedNameReadsNamespaceRelativeNames(t *testing.T) {
+	for _, c := range []struct{ name, namespace, want string }{
+		{`namespace\Sub\X`, "App", `App\Sub\X`},
+		{`namespacefoo\X`, "App", `App\namespacefoo\X`},
+		{`namespace\run`, "", "run"},
+	} {
+		if got := ResolveImportedName(c.name, c.namespace, nil, "class"); got != c.want {
+			t.Errorf("ResolveImportedName(%q) in %q = %q, want %q", c.name, c.namespace, got, c.want)
+		}
+	}
+}

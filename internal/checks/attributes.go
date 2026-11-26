@@ -131,7 +131,7 @@ func (r *InvalidOverrideRule) Check(file *parser.FileNode, _ string, index *symb
 
 func hasOverrideAttribute(attrs []parser.AttributeDef, ns *parser.NamespaceNode) bool {
 	for _, attr := range attrs {
-		if resolve.ImportedName(attr.Name, ns.Name, ns.Uses, "class") == "Override" {
+		if parser.ResolveImportedName(attr.Name, ns.Name, ns.Uses, "class") == "Override" {
 			return true
 		}
 	}

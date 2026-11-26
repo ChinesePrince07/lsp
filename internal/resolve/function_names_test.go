@@ -54,31 +54,6 @@ func TestFunctionNamesNeedAFileAndAName(t *testing.T) {
 	}
 }
 
-func TestImportedName(t *testing.T) {
-	uses := []parser.UseNode{{FullName: `Lib\Helpers`, Alias: "Helpers", Kind: "class"}, {FullName: `Lib\run`, Alias: "run", Kind: "function"}}
-	for _, c := range []struct{ name, kind, want string }{
-		{"", "class", ""},
-		{`\Full\Name`, "class", `Full\Name`},
-		{`Helpers\go`, "class", `Lib\Helpers\go`},
-		{`helpers\go`, "class", `Lib\Helpers\go`},
-		{"HELPERS", "class", `Lib\Helpers`},
-		{"run", "class", `App\run`},
-		{"run", "", `Lib\run`},
-		{`namespace\Sub\X`, "class", `App\Sub\X`},
-		{`namespacefoo\X`, "class", `App\namespacefoo\X`},
-	} {
-		if got := ImportedName(c.name, "App", uses, c.kind); got != c.want {
-			t.Errorf("ImportedName(%q, %q) = %q, want %q", c.name, c.kind, got, c.want)
-		}
-	}
-	if got := ImportedName("run", "", nil, "class"); got != "run" {
-		t.Errorf("in the global namespace a name stays as written, got %q", got)
-	}
-	if got := ImportedName(`namespace\run`, "", nil, "class"); got != "run" {
-		t.Errorf("in the global namespace a namespace-relative name is the name after it, got %q", got)
-	}
-}
-
 func TestCalledFunctionFindsOnlyAFunctionByPHPsRules(t *testing.T) {
 	idx := symbols.NewIndex()
 	idx.IndexFile("file:///room.php", "<?php\nnamespace Other;\nclass Room { public function area() {} }\n")

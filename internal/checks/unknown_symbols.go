@@ -854,7 +854,7 @@ func resolveClassLikeName(name string, line, col int, file *parser.FileNode) (st
 		return "", false
 	case "parent":
 		if cls := enclosingClassAtLine(file, line); cls != nil && cls.Extends != "" {
-			return resolve.ImportedName(cls.Extends, ns.Name, ns.Uses, ""), true
+			return parser.ResolveImportedName(cls.Extends, ns.Name, ns.Uses, "class"), true
 		}
 		return "", false
 	case "class", "readonly":
@@ -864,7 +864,7 @@ func resolveClassLikeName(name string, line, col int, file *parser.FileNode) (st
 	if symbols.IsPHPBuiltinType(lower) {
 		return "", false
 	}
-	return resolve.ImportedName(name, ns.Name, ns.Uses, "class"), true
+	return parser.ResolveImportedName(name, ns.Name, ns.Uses, "class"), true
 }
 
 func localClassLikeExists(fqn string, file *parser.FileNode) bool {

@@ -187,3 +187,10 @@ func TestSharedParseFileParsesASourceOnce(t *testing.T) {
 		t.Errorf("a new source kept the old declarations: %+v", other)
 	}
 }
+
+func TestParentResolvesThroughImports(t *testing.T) {
+	file := parser.ParseFile("<?php\nnamespace App;\nuse Vendor\\Base as Parent_;\nclass Child extends Parent_ {\n    function f() { parent::g(); }\n}\n", token.Latest)
+	if fqn, ok := resolveClassLikeName("parent", 4, 19, file); !ok || fqn != `Vendor\Base` {
+		t.Errorf("parent: %q %v", fqn, ok)
+	}
+}
