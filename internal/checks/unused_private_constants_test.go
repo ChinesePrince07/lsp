@@ -128,14 +128,14 @@ class A {
 	}
 }
 
-func TestUnusedPrivateConstantReadsTokensOnlyForClassesWithPrivateConstants(t *testing.T) {
-	src := "<?php\nclass A {\n    public const X = 1;\n    private int $p = 0;\n}\n"
+func TestUnusedPrivateReadsTokensOnlyForClassesWithPrivateMembers(t *testing.T) {
+	src := "<?php\nclass A {\n    public const X = 1;\n    protected int $p = 0;\n    public function f(): void {}\n}\n"
 	cls := parser.ParseFile(src, token.Latest).Classes[0]
 	tokens := func() []parser.Token {
-		t.Fatal("tokens fetched for a class without private constants")
+		t.Fatal("tokens fetched for a class without private members")
 		return nil
 	}
-	if got := checkUnusedPrivateConstants(cls, tokens, strings.Split(src, "\n"), nil); got != nil {
+	if got := checkUnusedPrivateMembers(cls, tokens, strings.Split(src, "\n"), nil); got != nil {
 		t.Errorf("got %v", got)
 	}
 }

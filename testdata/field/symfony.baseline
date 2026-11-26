@@ -461,9 +461,7 @@ src/Symfony/Component/Mime/Test/Constraint/EmailHtmlBodyContains.php	unknown-mem
 src/Symfony/Component/Mime/Test/Constraint/EmailSubjectContains.php	unknown-class	Unknown class 'Constraint'
 src/Symfony/Component/Mime/Test/Constraint/EmailTextBodyContains.php	unknown-class	Unknown class 'Constraint'
 src/Symfony/Component/Mime/Test/Constraint/EmailTextBodyContains.php	unknown-member	Unknown member 'getTextBody' on 'RawMessage'
-src/Symfony/Component/Notifier/Bridge/Firebase/FirebaseOptions.php	unused-private-property	Private property 'FirebaseOptions::$target' is never used
 src/Symfony/Component/Notifier/Bridge/MicrosoftTeams/Test/Action/Input/AbstractInputTestCase.php	unknown-class	Unknown class 'TestCase'
-src/Symfony/Component/Notifier/Bridge/Sipgate/SipgateTransport.php	unused-private-property	Private property 'SipgateTransport::$token' is never used
 src/Symfony/Component/Notifier/Test/AbstractTransportFactoryTestCase.php	unknown-class	Unknown attribute 'DataProvider'
 src/Symfony/Component/Notifier/Test/AbstractTransportFactoryTestCase.php	unknown-class	Unknown attribute 'DataProvider'
 src/Symfony/Component/Notifier/Test/AbstractTransportFactoryTestCase.php	unknown-class	Unknown attribute 'DataProvider'
