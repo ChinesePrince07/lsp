@@ -347,6 +347,22 @@ found:
 	return &ShapeField{Key: key, Type: typ, Optional: optional}
 }
 
+// IsIntShapeKey reports whether a shape key is an integer key: a decimal
+// integer as PHP writes it in canonical form (0, 42, -1), which is also how
+// PHP reads such a string key.
+func IsIntShapeKey(k string) bool {
+	digits := strings.TrimPrefix(k, "-")
+	if digits == "" || digits[0] == '0' && len(k) > 1 {
+		return false
+	}
+	for i := 0; i < len(digits); i++ {
+		if digits[i] < '0' || digits[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
 // ExtractDocTypeString extracts a type string from a docblock value,
 // handling nested braces/angles so "array{name: string, age: int} $var desc"
 // correctly returns ("array{name: string, age: int}", "$var desc").

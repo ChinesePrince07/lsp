@@ -68,6 +68,7 @@ type Symbol struct {
 	Extends    string
 	BackedType string
 	Value      string
+	ValueType  string
 	IsVirtual  bool
 	// IsConditional marks a class declared inside a block, such as a
 	// placeholder under `if (false)` or a polyfill under `if (!class_exists())`:
@@ -137,6 +138,7 @@ type ParamInfo struct {
 	Name         string
 	Type         string
 	DefaultValue string
+	DefaultType  string
 	IsVariadic   bool
 	IsReference  bool
 }

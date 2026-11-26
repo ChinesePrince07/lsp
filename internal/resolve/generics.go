@@ -5,6 +5,7 @@ import (
 
 	"github.com/Tusk-PHP/lsp/internal/parser"
 	"github.com/Tusk-PHP/lsp/internal/symbols"
+	"github.com/Tusk-PHP/lsp/internal/types"
 )
 
 // This file holds the generics engine: substituting template parameters,
@@ -246,7 +247,7 @@ func (r *Resolver) evalTypeOperator(t ResolvedType) (ResolvedType, bool) {
 				switch {
 				case f.Key == "":
 					parts = append(parts, ResolvedType{FQN: "int", Literal: itoa(i)})
-				case isIntKey(f.Key):
+				case types.IsIntShapeKey(f.Key):
 					parts = append(parts, ResolvedType{FQN: "int", Literal: f.Key})
 				default:
 					parts = append(parts, ResolvedType{FQN: "string", Literal: "'" + f.Key + "'"})
@@ -676,7 +677,7 @@ func (r *Resolver) IterableTypes(rt ResolvedType) (key, value ResolvedType, ok b
 			keyIsInt := true
 			for _, f := range rt.Fields {
 				values = append(values, f.Type)
-				if f.Key != "" && !isIntKey(f.Key) {
+				if f.Key != "" && !types.IsIntShapeKey(f.Key) {
 					keyIsInt = false
 				}
 			}
@@ -749,16 +750,4 @@ func (r *Resolver) IterableTypes(rt ResolvedType) (key, value ResolvedType, ok b
 		}
 	}
 	return ResolvedType{}, ResolvedType{}, false
-}
-
-func isIntKey(k string) bool {
-	if k == "" {
-		return false
-	}
-	for i := 0; i < len(k); i++ {
-		if k[i] < '0' || k[i] > '9' {
-			return false
-		}
-	}
-	return true
 }

@@ -4,7 +4,7 @@ import "github.com/Tusk-PHP/lsp/internal/parser"
 
 func constantSymbol(uri, fqn, owner string, co *parser.ConstantNode, resolve func(string) string, uses []parser.UseNode) *Symbol {
 	return &Symbol{Name: co.Name, FQN: fqn, Kind: KindConstant, URI: uri, ParentFQN: owner,
-		Value: co.Value, Type: resolve(co.Type.Name), Visibility: co.Visibility,
+		Value: co.Value, ValueType: co.ValueType, Type: resolve(co.Type.Name), Visibility: co.Visibility,
 		Attributes: indexAttributes(co.Attributes, resolve), DocComment: qualifyDocTypes(co.DocComment, uses),
 		Range: symRange(co.StartLine, co.StartCol, len(co.Name))}
 }
