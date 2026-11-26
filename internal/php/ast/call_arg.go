@@ -96,6 +96,16 @@ func (a CallArg) StringArg(i int) (string, bool) {
 	return StringValue(a.args.Args[i].Value, a.src)
 }
 
+func (a CallArg) ReceiverCall() (function, firstArg string, ok bool) {
+	call, isCall := a.Receiver.(*Call)
+	if !isCall || len(call.Args.Args) == 0 {
+		return "", "", false
+	}
+	function = FunctionName(a.src, call)
+	firstArg, ok = StringValue(call.Args.Args[0].Value, a.src)
+	return function, firstArg, ok && function != ""
+}
+
 func LastSegment(name string) string {
 	return name[strings.LastIndexByte(name, '\\')+1:]
 }
