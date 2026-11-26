@@ -61,7 +61,7 @@ func (r *Resolver) assignedType(varName string, t *syntaxTree, a assignment, lin
 			}
 		}
 		if n.Short {
-			if rt := literalArrayType(t, n); !rt.IsEmpty() {
+			if rt := r.literalArrayType(t, n); !rt.IsEmpty() {
 				return rt, true
 			}
 		}
@@ -155,7 +155,7 @@ func (r *Resolver) documentedAssignment(varName string, t *syntaxTree, a assignm
 }
 
 func (r *Resolver) assignedPlainType(t *syntaxTree, v assignedValue) (string, bool) {
-	if typ := literalNodeType(t, v.expr); typ != "" {
+	if typ := parser.LiteralValueType(v.expr, t.src); typ != "" {
 		return typ, true
 	}
 	_, ternary := v.expr.(*ast.Ternary)
