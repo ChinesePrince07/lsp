@@ -105,3 +105,14 @@ $o = new class { use A { A::talk as private hush; } };
 		}
 	}
 }
+
+func TestTraitAdaptationWithoutAMethodNameIsSkipped(t *testing.T) {
+	file := ParseFile("<?php\nclass Talker {\n    use A {\n        A::$x as broken;\n        hello as greet;\n    }\n}\n", token.Latest)
+	if len(file.Classes) != 1 {
+		t.Fatalf("classes = %d, want 1", len(file.Classes))
+	}
+	want := TraitAdaptations{Aliases: []TraitAlias{{Method: "hello", Alias: "greet", MethodLine: 4, MethodCol: 8}}}
+	if got := file.Classes[0].TraitRules; !reflect.DeepEqual(got, want) {
+		t.Errorf("TraitRules = %+v, want only the adaptation that names a method: %+v", got, want)
+	}
+}
