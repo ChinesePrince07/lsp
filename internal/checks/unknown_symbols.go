@@ -867,11 +867,6 @@ func resolveClassLikeName(name string, line, col int, file *parser.FileNode) (st
 	return parser.ResolveImportedName(name, ns.Name, ns.Uses, "class"), true
 }
 
-func localClassLikeExists(fqn string, file *parser.FileNode) bool {
-	_, ok := localClassLikeFQN(fqn, file)
-	return ok
-}
-
 // localClassLikeFQN finds a class-like declared in this file, ignoring case as
 // PHP does, and returns its name as declared.
 func localClassLikeFQN(fqn string, file *parser.FileNode) (string, bool) {
