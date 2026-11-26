@@ -113,11 +113,11 @@ func (s *Server) handleDidClose(msg *jsonRPCMessage) {
 		return
 	}
 	s.docIndex.afterClose(uri, func() {
-		indexed := symbols.PathToURI(path)
-		if indexed != uri {
+		if !symbols.IsFileURI(uri) {
 			s.workspace.RemoveFile(uri)
+			return
 		}
-		if unsaved || s.workspace.IsVendorFile(indexed) {
+		if unsaved || s.workspace.IsVendorFile(uri) {
 			s.queueRefresh([]string{path}, false)
 		}
 	})
