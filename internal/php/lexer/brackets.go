@@ -9,6 +9,10 @@ var closingKinds = map[token.Kind]token.Kind{
 	token.LeftBrace:   token.RightBrace,
 }
 
+// MatchingClose returns the index of the bracket that closes the `(`, `[`,
+// `#[` or `{` at tokens[open], or -1. It expects interpolated strings as
+// whole literals (see WholeLiterals): on Lex's own output, the `}` that
+// ends a `{$` or `${` inside a string would close a `{` early.
 func MatchingClose(tokens []Token, open int) int {
 	closer, ok := closingKinds[tokens[open].Kind]
 	if !ok {
