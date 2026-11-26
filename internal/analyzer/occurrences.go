@@ -75,7 +75,7 @@ func mentions(source string, target *symbols.Symbol) bool {
 func docNamesSpelledLike(tok parser.Token, name string, fn func(written string, last protocol.Range)) {
 	symbols.ForEachDocClassName(tok.Value, func(start, end int, written string) {
 		lastStart := start + strings.LastIndexByte(written, '\\') + 1
-		if !strings.EqualFold(tok.Value[lastStart:end], name) {
+		if !symbols.EqualFold(tok.Value[lastStart:end], name) {
 			return
 		}
 		fn(written, protocol.Range{Start: offsetIn(tok, lastStart), End: offsetIn(tok, end)})
@@ -99,7 +99,7 @@ func (a *Analyzer) occurrencesInDocument(r *resolve.Resolver, target referenceTa
 	for i, tok := range tokens {
 		if tok.Kind == parser.TokenDocComment && target.sym.Kind.IsClassLike() {
 			docNamesSpelledLike(tok, target.sym.Name, func(written string, last protocol.Range) {
-				if strings.EqualFold(r.ResolveClassName(written, doc.File()), target.sym.FQN) {
+				if symbols.EqualFold(r.ResolveClassName(written, doc.File()), target.sym.FQN) {
 					ranges = append(ranges, last)
 				}
 			})

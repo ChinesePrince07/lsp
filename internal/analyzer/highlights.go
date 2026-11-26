@@ -61,7 +61,7 @@ func spelledLike(tok parser.Token, target *symbols.Symbol) bool {
 
 func writtenAs(written string, kind symbols.SymbolKind, name string) bool {
 	if foldsCase(kind) {
-		return strings.EqualFold(written, name)
+		return symbols.EqualFold(written, name)
 	}
 	return written == name
 }
