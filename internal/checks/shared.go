@@ -53,7 +53,7 @@ func (s *Shared) lex(source string) []lexer.Token {
 // once per Shared and source. Read them, don't change them.
 func (s *Shared) significantTokens(source string) []parser.Token {
 	if s == nil {
-		return parser.SignificantTokens(parser.Tokenize(source))
+		return parser.SignificantTokens(parser.New().Parse(source).Tokens)
 	}
 	result := s.parse(source)
 	if s.significant == nil {
