@@ -61,6 +61,7 @@ type NameContext struct {
 	Called          bool
 	FunctionCall    bool
 	Callback        *Callback
+	Declared        bool
 }
 
 type CursorContext struct {
@@ -159,6 +160,7 @@ func (d *Document) NameAt(pos protocol.Position) *NameContext {
 		Called:          called,
 		FunctionCall:    called && accessKind == AccessNone,
 		Callback:        callbackAt(d.result.Tokens, d.lines, wordRange),
+		Declared:        isDeclared(d.result.Tokens, wordRange),
 	}
 }
 
