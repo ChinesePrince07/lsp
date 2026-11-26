@@ -153,3 +153,70 @@ Route::view('/welcome', 'welcome')->name('welcome');
 		t.Fatalf("expected view target welcome, got kind=%q target=%q", welcome.TargetKind, welcome.Target)
 	}
 }
+
+func TestParseRouteDefinitionsReadsTheLexer(t *testing.T) {
+	source := `<?php
+namespace App;
+
+use App\Http\Controllers\HomeController;
+
+\Route::get('/a', [HomeController::class, 'index',])->name('a');
+Illuminate\Support\Facades\Route::get('/b', 'HomeController@show')->name("b");
+Route::any('/c', fn () => 1)->middleware(['x'])->name('c') ?>
+<?php Route::livewire('/d', 'counter')->name('d');
+Route::redirect('/e', '/f')->name('e');
+Route::get('/g', "Home{$x}@show")->name('g');
+Route::get('/h', 'closure')->name("h.$x");
+Route::get('/i')->name('i');
+Route::get('/j', Controllers\Some::class)->name('j');
+Route::get('/k', [HomeController::class])->name('k');
+Route::get('/l', [HomeController::class, 'm', 'x'])->name('l');
+Route::get('/m', [HomeController::class, ''])->name('m');
+Route::get('/n', [HomeController::class, 'x'] + [])->name('n');
+Route::get('/o', $action)->name('');
+Route::nope('/p')->name('p');
+Route::get;
+Route::match(['get', 'post'], '/q')->name('q');
+Route::view('/v')->name('v');
+Route::get('/z'
+`
+	routes := map[string]RouteName{}
+	for _, r := range parseRouteDefinitions("file:///tmp/project/routes/web.php", source, phpparser.OnlyGrammar(token.Latest)) {
+		routes[r.Name] = r
+	}
+	for name, want := range map[string][2]string{
+		"a": {"controller", `App\Http\Controllers\HomeController@index`},
+		"b": {"controller", `App\Http\Controllers\HomeController@show`},
+		"c": {"route", "fn()=>1"},
+		"d": {"livewire", "counter"},
+		"e": {"redirect", "/f"},
+		"v": {"view", ""},
+		"g": {"route", `"Home{$x}@show"`},
+		"i": {"route", ""},
+		"j": {"controller", `Controllers\Some@__invoke`},
+		"k": {"route", "[HomeController::class]"},
+		"l": {"route", "[HomeController::class,'m','x']"},
+		"m": {"route", "[HomeController::class,'']"},
+		"n": {"route", "[HomeController::class,'x']+[]"},
+	} {
+		r, ok := routes[name]
+		if !ok {
+			t.Errorf("route %q missing from %v", name, routes)
+			continue
+		}
+		if r.TargetKind != want[0] || r.Target != want[1] {
+			t.Errorf("route %q: target %s %q, want %s %q", name, r.TargetKind, r.Target, want[0], want[1])
+		}
+	}
+	if _, ok := routes["q"]; !ok {
+		t.Errorf("Route::match is not indexed")
+	}
+	for _, name := range []string{"h.$x", "", "p"} {
+		if _, ok := routes[name]; ok {
+			t.Errorf("route %q should not be indexed", name)
+		}
+	}
+	if b := routes["b"]; b.Range.Start.Line != 6 || b.Range.Start.Character != len(`Illuminate\Support\Facades\Route::get('/b', 'HomeController@show')->name("`) {
+		t.Errorf("route b range = %v", b.Range)
+	}
+}

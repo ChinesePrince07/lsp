@@ -136,3 +136,28 @@ return [
 		}
 	}
 }
+
+func TestConfigAliasesUnterminated(t *testing.T) {
+	got := configAliases("<?php\nreturn ['aliases' => ['Str' => 'Illuminate\\Support\\Str'", phpparser.OnlyGrammar(token.Latest))
+	if len(got) != 1 || got["Str"] != `Illuminate\Support\Str` {
+		t.Fatalf("configAliases = %v", got)
+	}
+}
+
+func TestConfigAliasesReadsTheLexer(t *testing.T) {
+	got := configAliases(`<?php
+return [
+    'name' => 'aliases',
+    "aliases" => Facade::defaultAliases()->merge([
+        'Str' => 'Illuminate\Support\Str',
+        'Mix' => 'A' . 'B',
+        'Arr' => \Illuminate\Support\Arr::class,
+        'Bad' =>
+    ])->toArray(),
+];
+`, phpparser.OnlyGrammar(token.Latest))
+	want := map[string]string{"Str": `Illuminate\Support\Str`, "Arr": `Illuminate\Support\Arr`}
+	if len(got) != len(want) || got["Str"] != want["Str"] || got["Arr"] != want["Arr"] {
+		t.Fatalf("configAliases = %v, want %v", got, want)
+	}
+}
