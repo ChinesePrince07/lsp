@@ -252,3 +252,15 @@ function run() {
 		t.Errorf("a by-value use of an undefined variable defines it: %+v", plain)
 	}
 }
+
+func TestAFunctionLeftOpenRunsToTheEndOfTheFile(t *testing.T) {
+	source := "<?php\nfunction f() {\n    $c = 1;\n    if ($c) {\n        $c['\n}\n"
+	doc := Collect(source)
+	s := doc.ScopeAt(at(t, source, "$c['"))
+	if s == nil || s.Kind != ScopeFunction || s.Name != "f" {
+		t.Fatalf("scope at the cursor = %+v, want function f", s)
+	}
+	if b := doc.BindingAt(at(t, source, "$c = 1")); b == nil || b.Scope != s {
+		t.Errorf("$c = %+v, want a binding of f", b)
+	}
+}
