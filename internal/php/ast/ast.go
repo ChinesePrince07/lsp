@@ -184,6 +184,7 @@ type ArgList struct {
 	Span
 	Args            []*Arg
 	RestPlaceholder bool
+	Unclosed        bool
 }
 
 type Variable struct {
@@ -237,7 +238,8 @@ type ArrayItem struct {
 
 type Array struct {
 	Span
-	Short bool
+	Short    bool
+	Unclosed bool
 	expr
 	Items []*ArrayItem
 }
@@ -421,9 +423,10 @@ type ClassConstFetch struct {
 
 type ArrayDimFetch struct {
 	Span
-	Array  Expr
-	Dim    Expr
-	Braced bool
+	Array    Expr
+	Dim      Expr
+	Braced   bool
+	Unclosed bool
 	expr
 }
 

@@ -731,7 +731,7 @@ func TestParseCodeStartsInPHP(t *testing.T) {
 }
 
 func TestUnterminatedStringPointsAtItsOpening(t *testing.T) {
-	for _, src := range []string{"<?php\n$a = \"x $b\n", "<?php\n$a = `x\n", "<?php\n$a = <<<EOT\nx\n"} {
+	for _, src := range []string{"<?php\n$a = \"x $b\n", "<?php\n$a = `x\n", "<?php\n$a = <<<EOT\nx\n", "<?php\n$a = 'x\n"} {
 		errs := Parse(src, token.Latest).Errors
 		if len(errs) != 1 || errs[0].Message != "unterminated string" || errs[0].Start != 11 {
 			t.Errorf("%q: got %v", src, errs)
@@ -797,6 +797,11 @@ func TestMissingSemicolonKeepsTheCodeAfterIt(t *testing.T) {
 			body: func(f *ast.File) []ast.Stmt { return f.Stmts },
 			want: "*ast.ExprStmt *ast.FunctionDecl *ast.ExprStmt *ast.ClassDecl *ast.ExprStmt *ast.ClassDecl",
 		},
+		{
+			src:  "<?php\nfoo()\nbar();\n",
+			body: func(f *ast.File) []ast.Stmt { return f.Stmts },
+			want: "*ast.ExprStmt *ast.ExprStmt",
+		},
 	}
 	for _, c := range cases {
 		file := Parse(c.src, token.Latest)
@@ -833,6 +838,7 @@ func TestAKeywordAfterAnArrowOnTheNextLineStartsTheNextStatement(t *testing.T) {
 		{method("$this->\n        try { y(); } finally {}"), token.Latest, "*ast.ExprStmt *ast.Try"},
 		{method("$this-> // note\n        return $x;"), token.Latest, "*ast.ExprStmt *ast.Return"},
 		{method("self::\n        return $x;"), token.Latest, "*ast.ExprStmt *ast.Return"},
+		{method("parent::\n        self::m();"), token.Latest, "*ast.ExprStmt *ast.ExprStmt"},
 		{method("$this->\n        return $x;"), token.PHP74, "*ast.ExprStmt *ast.Return"},
 	}
 	for _, c := range cases {
@@ -872,6 +878,83 @@ func TestAKeywordNamedMemberOnTheNextLineStaysAMember(t *testing.T) {
 		}
 		if got := fmt.Sprintf("%T", file.Stmts[0].(*ast.ExprStmt).Expr); got != c.want {
 			t.Errorf("%q on PHP %s: got %s, want %s", c.src, c.version, got, c.want)
+		}
+	}
+}
+
+func TestAnUnterminatedSingleQuotedStringIsALiteral(t *testing.T) {
+	src := "<?php\nconfig('database."
+	file := Parse(src, token.Latest)
+	arg := file.Stmts[0].(*ast.ExprStmt).Expr.(*ast.Call).Args.Args[0].Value
+	if lit, ok := arg.(*ast.Literal); !ok || lit.Kind != token.EncapsedAndWhitespace || lit.Text(src) != "'database." {
+		t.Fatalf("argument = %#v", arg)
+	}
+	checkTree(t, src, token.Latest)
+}
+
+func TestAMissingClassMemberKeepsTheClass(t *testing.T) {
+	for _, src := range []string{"<?php\nFoo::", "<?php\nfunction f() {\n    Foo::\n}", "<?php\nfoo(Foo::"} {
+		file := Parse(src, token.Latest)
+		var fetch *ast.ClassConstFetch
+		ast.Walk(file, func(n ast.Node) bool {
+			if f, ok := n.(*ast.ClassConstFetch); ok {
+				fetch = f
+			}
+			return true
+		})
+		if fetch == nil || fetch.Class.Bounds().Text(src) != "Foo" || !ast.IsMissing(fetch.Name) {
+			t.Errorf("%q: got %#v", src, fetch)
+		}
+		if len(file.Errors) == 0 {
+			t.Errorf("%q: expected an error", src)
+		}
+		checkTree(t, src, token.Latest)
+	}
+}
+
+func TestAnUnclosedListReachesTheTokenAfterIt(t *testing.T) {
+	cases := []struct {
+		src      string
+		unclosed bool
+		end      string
+	}{
+		{"<?php\nf(1, ", true, "<?php\nf(1, "},
+		{"<?php\nfunction g() {\n    f(1, \n}", true, "<?php\nfunction g() {\n    f(1, \n"},
+		{"<?php\nf(1);", false, "<?php\nf(1)"},
+	}
+	for _, c := range cases {
+		file := Parse(c.src, token.Latest)
+		var args *ast.ArgList
+		ast.Walk(file, func(n ast.Node) bool {
+			if a, ok := n.(*ast.ArgList); ok {
+				args = a
+			}
+			return true
+		})
+		if args.Unclosed != c.unclosed || int(args.End) != len(c.end) {
+			t.Errorf("%q: unclosed %v, end %d; want %v, %d", c.src, args.Unclosed, args.End, c.unclosed, len(c.end))
+		}
+	}
+	arrays := []struct {
+		src      string
+		unclosed bool
+	}{
+		{"<?php\n$a = ['x', ", true},
+		{"<?php\n$a = array('x', ", true},
+		{"<?php\n$a = ['x'];", false},
+	}
+	for _, c := range arrays {
+		file := Parse(c.src, token.Latest)
+		array := file.Stmts[0].(*ast.ExprStmt).Expr.(*ast.Assign).Value.(*ast.Array)
+		if array.Unclosed != c.unclosed || c.unclosed && int(array.End) != len(c.src) {
+			t.Errorf("%q: unclosed %v, end %d", c.src, array.Unclosed, array.End)
+		}
+	}
+	for src, unclosed := range map[string]bool{"<?php\n$a['x'": true, "<?php\n$a[": true, "<?php\n$a['x'];": false} {
+		file := Parse(src, token.Latest)
+		dim := file.Stmts[0].(*ast.ExprStmt).Expr.(*ast.ArrayDimFetch)
+		if dim.Unclosed != unclosed {
+			t.Errorf("%q: unclosed %v", src, dim.Unclosed)
 		}
 	}
 }
