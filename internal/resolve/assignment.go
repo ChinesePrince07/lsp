@@ -73,10 +73,8 @@ func (r *Resolver) assignedType(varName string, t *syntaxTree, a assignment, lin
 				return rt, true
 			}
 		}
-		if n.Short {
-			if rt := r.literalArrayType(t, n); !rt.IsEmpty() {
-				return rt, true
-			}
+		if rt := r.literalArrayType(t, n); !rt.IsEmpty() {
+			return rt, true
 		}
 	case *ast.New:
 		return r.assignedNewType(t, n, ctx)

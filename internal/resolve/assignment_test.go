@@ -321,7 +321,7 @@ class Holder {
 		{"$restPartial", "partial application of the rest", `Closure(App\User): App\User`},
 		{"$tooDeep", "offsets past the depth limit", ``},
 		{"$cast", "cast", `int`},
-		{"$long", "long array of an unknown value", `array`},
+		{"$long", "long array of an unknown value", `array<int, mixed>`},
 		{"$className", "class of a value", `class-string`},
 		{"$named", "class name", `class-string<App\User>`},
 		{"$quoted", "quoted class name constructor argument", `App\Box<App\User>`},
@@ -401,5 +401,14 @@ func TestAssignmentAfterAnEditTheFileNodeMissed(t *testing.T) {
 	lines := SplitLines(after)
 	if got := r.ResolveVariableTypeTyped("$user", lines, textpos.Position{Line: 5, Character: 11}, stale).FQN; got != `App\User` {
 		t.Errorf("$user = %q, want App\\User", got)
+	}
+}
+
+func TestLongArraySyntaxIsTypedLikeTheShortOne(t *testing.T) {
+	src := "<?php\nfunction f() {\n    $long = array('name' => 'n', 'nested' => array('id' => 1));\n    echo $long;\n}\n"
+	r, file, lines := setupBoxResolver(t, src)
+	pos := textpos.Position{Line: lineContaining(t, lines, "echo $long")}
+	if got := r.ResolveVariableTypeTyped("$long", lines, pos, file).Shape; got != "array{name: string, nested: array{id: int}}" {
+		t.Errorf("$long = %q, want the shape of its array() literal", got)
 	}
 }
