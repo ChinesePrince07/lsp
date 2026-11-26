@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/Tusk-PHP/lsp/internal/parser"
+	"github.com/Tusk-PHP/lsp/internal/php/ast"
 	"github.com/Tusk-PHP/lsp/internal/rule"
 	"github.com/Tusk-PHP/lsp/internal/symbols"
 )
@@ -23,25 +24,25 @@ func (r *UnknownNamedArgumentRule) Check(file *parser.FileNode, source string, i
 		return nil
 	}
 	var findings []Finding
-	eachResolvedCall(file, source, index, r.Shared, r.TypeResolver, hasNamedArguments, func(call resolvedCall) {
+	syntax := r.Shared.tree(source, file.Grammar)
+	eachResolvedCall(syntax, file, source, index, r.TypeResolver, hasNamedArguments, func(call resolvedCall) {
 		if !allCheckable(call.callees) {
 			return
 		}
-		names, ok := namedArguments(call.tokens, call.open, call.close)
-		if !ok {
-			return
-		}
-		for _, name := range names {
-			if anyHasParam(call.callees, name.Value) {
+		callName := syntax.text(call.name)
+		for _, arg := range call.args.Args {
+			if arg.Name == nil {
 				continue
 			}
-			findings = append(findings, Finding{
-				StartLine: name.Line, StartCol: name.Column,
-				EndLine: name.Line, EndCol: name.Column + len(name.Value),
+			name := syntax.text(arg.Name)
+			if anyHasParam(call.callees, name) {
+				continue
+			}
+			findings = append(findings, syntax.at(arg.Name, Finding{
 				Severity: rule.SeverityError,
 				Code:     rule.UnknownNamedArgument,
-				Message:  fmt.Sprintf("Unknown named argument '%s' to %s()", name.Value, call.name),
-			})
+				Message:  fmt.Sprintf("Unknown named argument '%s' to %s()", name, callName),
+			}))
 		}
 	})
 	return findings
@@ -58,42 +59,13 @@ func anyHasParam(callees []callee, name string) bool {
 	return false
 }
 
-func hasNamedArguments(tokens []parser.Token, open, close int) bool {
-	names, ok := namedArguments(tokens, open, close)
-	return ok && len(names) > 0
-}
-
-func namedArguments(tokens []parser.Token, open, close int) ([]parser.Token, bool) {
-	var names []parser.Token
-	depth := 0
-	argStart := true
-	for i := open + 1; i < close; i++ {
-		tok := tokens[i]
-		if tok.Kind.IsComment() {
-			continue
+func hasNamedArguments(args *ast.ArgList) bool {
+	named := false
+	for _, a := range args.Args {
+		if a.Unpack {
+			return false
 		}
-		switch tok.Kind {
-		case parser.TokenOpenParen, parser.TokenOpenBracket, parser.TokenOpenBrace:
-			depth++
-		case parser.TokenCloseParen, parser.TokenCloseBracket, parser.TokenCloseBrace:
-			depth--
-		case parser.TokenComma:
-			if depth == 0 {
-				argStart = true
-				continue
-			}
-		case parser.TokenUnknown:
-			if depth == 0 && argStart && tok.Value == "." {
-				return nil, false
-			}
-		case parser.TokenIdentifier:
-			if depth == 0 && argStart {
-				if next := parser.NextSignificant(tokens, i+1); next > 0 && next < close && tokens[next].Kind == parser.TokenColon {
-					names = append(names, tok)
-				}
-			}
-		}
-		argStart = false
+		named = named || a.Name != nil
 	}
-	return names, true
+	return named && !args.RestPlaceholder
 }

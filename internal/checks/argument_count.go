@@ -3,13 +3,11 @@ package checks
 import (
 	"fmt"
 	"math"
-	"strings"
 
 	"github.com/Tusk-PHP/lsp/internal/parser"
+	"github.com/Tusk-PHP/lsp/internal/php/ast"
 	"github.com/Tusk-PHP/lsp/internal/rule"
-	"github.com/Tusk-PHP/lsp/internal/scope"
 	"github.com/Tusk-PHP/lsp/internal/symbols"
-	"github.com/Tusk-PHP/lsp/internal/textpos"
 )
 
 // ArgumentCountRule flags function and method calls where the argument count
@@ -39,93 +37,36 @@ func (r *ArgumentCountRule) Check(file *parser.FileNode, source string, index *s
 
 func checkArgumentCounts(file *parser.FileNode, source string, index *symbols.Index, shared *Shared, typeResolver func(string, string, int, int, *parser.FileNode) string) []Finding {
 	var findings []Finding
-	var gatedSpans []tokenSpan
+	var gatedSpans []ast.Span
 	gatedDone := false
-	skipUntil := -1
-	eachResolvedCall(file, source, index, shared, typeResolver, nil, func(call resolvedCall) {
-		if call.kind == callConstructor || call.at <= skipUntil {
+	var skipUntil uint32
+	syntax := shared.tree(source, file.Grammar)
+	eachResolvedCall(syntax, file, source, index, typeResolver, nil, func(call resolvedCall) {
+		at := call.name.Bounds().Start
+		if call.kind == callConstructor || at < skipUntil || !allCheckable(call.callees) {
 			return
 		}
-		versionGated := func() bool {
-			if !gatedDone {
-				gatedSpans, gatedDone = versionGatedSpans(call.tokens), true
-			}
-			return inTokenSpans(gatedSpans, call.at)
-		}
-		if !allCheckable(call.callees) {
-			return
-		}
-		argCount, safe := countArguments(call.tokens, call.open, call.close)
+		argCount, safe := countArguments(call.args)
 		if !safe {
 			return
 		}
 		if call.kind != callMethod {
-			skipUntil = call.close
+			skipUntil = call.args.End
 		}
-		f := buildArgCountFinding(call.callees, argCount, call.kind == callFunction, call.site.Line, call.site.Column, call.name)
-		if f == nil || versionGated() {
+		line, col := syntax.lines.Position(at)
+		f := buildArgCountFinding(call.callees, argCount, call.kind == callFunction, line, col, syntax.text(call.name))
+		if f == nil {
+			return
+		}
+		if !gatedDone {
+			gatedSpans, gatedDone = versionGatedSpans(shared.parse(source).Tokens), true
+		}
+		if inSpans(gatedSpans, at) {
 			return
 		}
 		findings = append(findings, *f)
 	})
 	return findings
-}
-
-// isSkippedCallKeyword returns true for PHP language constructs that look like
-// function calls but are not real calls.
-var skippedCallKeywordMap = map[string]bool{
-	"if": true, "elseif": true, "for": true, "foreach": true, "while": true,
-	"switch": true, "catch": true, "echo": true, "empty": true, "isset": true,
-	"unset": true, "include": true, "include_once": true, "require": true,
-	"require_once": true, "array": true, "match": true, "clone": true,
-	"eval": true, "print": true, "die": true, "exit": true, "list": true,
-}
-
-func isSkippedCallKeyword(name string) bool {
-	return skippedCallKeywordMap[strings.ToLower(name)]
-}
-
-func calledMethod(tokens []parser.Token, arrow int, name parser.Token, lines []string, source string, file *parser.FileNode, index *symbols.Index, typeResolver func(string, string, int, int, *parser.FileNode) string) ([]callee, string) {
-	opTok := tokens[arrow]
-	if opTok.Line != name.Line || opTok.Line >= len(lines) {
-		return nil, ""
-	}
-	var mask maskState
-	line := maskPHPLine(lines[opTok.Line], &mask)
-	opStart := opTok.Column
-	if q := parser.PrevSignificant(tokens, arrow-1); q >= 0 && tokens[q].Kind == parser.TokenQuestion && tokens[q].Line == opTok.Line {
-		opStart = tokens[q].Column
-	}
-	if opStart > len(line) {
-		return nil, ""
-	}
-	start := backwardExprStart(line, opStart)
-	ownerExpr := strings.TrimSpace(line[start:opStart])
-	// A line like `})->name()` continues a chain begun on an earlier line.
-	if ownerExpr == "" || strings.Count(ownerExpr, ")") > strings.Count(ownerExpr, "(") {
-		return nil, ""
-	}
-	owners := resolvedClassLikes(typeResolver(ownerExpr, source, opTok.Line, start, file), file, index)
-	if len(owners) != 1 {
-		return nil, ""
-	}
-	callees := methodCallees(owners[0], name.Value, index)
-	for _, c := range callees {
-		if c.sym.IsVirtual {
-			return nil, ""
-		}
-	}
-	return callees, ownerExpr
-}
-
-// inClosure reports whether a token is inside a closure or arrow function.
-func inClosure(doc *scope.Document, tok parser.Token) bool {
-	for s := doc.ScopeAt(textpos.Position{Line: tok.Line, Character: tok.Column}); s != nil; s = s.Parent {
-		if s.Kind == scope.ScopeClosure {
-			return true
-		}
-	}
-	return false
 }
 
 // hasVariadicParam reports whether any param in the list is variadic.
@@ -149,56 +90,16 @@ func countRequired(params []symbols.ParamInfo) int {
 	return count
 }
 
-// countArguments counts actual arguments in a call's parentheses.
-// Returns (count, safe) where safe=false means the call cannot be analyzed
-// (contains spread, named args, or parser couldn't find balanced parens).
-func countArguments(tokens []parser.Token, openIdx, closeIdx int) (int, bool) {
-	if closeIdx <= openIdx+1 {
-		// Empty argument list
-		return 0, true
+func countArguments(args *ast.ArgList) (int, bool) {
+	if args.RestPlaceholder {
+		return 0, false
 	}
-	// Scan between openIdx+1 and closeIdx-1
-	depth := 0
-	count := 1
-	for i := openIdx + 1; i < closeIdx; i++ {
-		tok := tokens[i]
-		switch tok.Kind {
-		case parser.TokenOpenParen, parser.TokenOpenBracket, parser.TokenOpenBrace:
-			depth++
-		case parser.TokenCloseParen, parser.TokenCloseBracket, parser.TokenCloseBrace:
-			if depth > 0 {
-				depth--
-			}
-		case parser.TokenUnknown:
-			// The tokenizer emits '.' as TokenUnknown. Three consecutive '.' = spread.
-			// Also, if value is ".", check for "..." spread.
-			if tok.Value == "." && depth == 0 {
-				// Two more dots ahead = spread operator
-				if i+2 < closeIdx && tokens[i+1].Kind == parser.TokenUnknown && tokens[i+1].Value == "." &&
-					i+2 < len(tokens) && tokens[i+2].Kind == parser.TokenUnknown && tokens[i+2].Value == "." {
-					return 0, false
-				}
-			}
-		case parser.TokenComma:
-			// A trailing comma before `)` (PHP 7.3+) doesn't start another argument.
-			if depth == 0 && parser.NextSignificant(tokens, i+1) != closeIdx {
-				count++
-			}
-		case parser.TokenIdentifier:
-			// Named argument: "name:" pattern — identifier followed by ':'
-			// We check if the next significant token is a colon.
-			if depth == 0 {
-				nextIdx := parser.NextSignificant(tokens, i+1)
-				if nextIdx >= 0 && nextIdx < closeIdx && tokens[nextIdx].Kind == parser.TokenColon {
-					return 0, false
-				}
-			}
+	for _, a := range args.Args {
+		if a.Unpack || a.Placeholder || a.Name != nil {
+			return 0, false
 		}
 	}
-	if parser.NextSignificant(tokens, openIdx+1) == closeIdx {
-		return 0, true
-	}
-	return count, true
+	return len(args.Args), true
 }
 
 func buildArgCountFinding(callees []callee, argCount int, tooManyCounts bool, line, col int, callName string) *Finding {
