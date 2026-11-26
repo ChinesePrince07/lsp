@@ -54,7 +54,7 @@ func valueJoined(tokens []parser.Token, doc *scope.Document, start valueSpan) bo
 		}
 		seen[span] = true
 		for _, occurrence := range doc.Occurrences(span.binding) {
-			pos := occurrence.Start
+			pos := occurrence.Range.Start
 			if before(pos, span.from) || !before(pos, span.to) || span != start && overwritten(span.binding, span.from, pos) {
 				continue
 			}

@@ -122,7 +122,9 @@ func (a *Analyzer) occurrencesInDocument(r *resolve.Resolver, target referenceTa
 				bindings = scope.Collect(source)
 			}
 			if param := bindings.BindingAt(rng.Start); param != nil && param.Kind == scope.BindingParameter {
-				ranges = append(ranges, bindings.Occurrences(param)...)
+				for _, occurrence := range bindings.Occurrences(param) {
+					ranges = append(ranges, occurrence.Range)
+				}
 				continue
 			}
 		} else if !target.is(a.resolveSymbolAt(r, doc.NameAt(rng.Start), source)) {
