@@ -1,34 +1,71 @@
 package parser
 
-import "strings"
+import (
+	"fmt"
+	"math/bits"
+	"strings"
+)
 
 type tokenSpan struct {
 	start, end int
 }
 
+type importKinds uint8
+
+const (
+	classImport importKinds = 1 << iota
+	functionImport
+	constImport
+
+	anyImport = classImport | functionImport | constImport
+)
+
+func importKindOf(kind string) importKinds {
+	switch kind {
+	case "class":
+		return classImport
+	case "function":
+		return functionImport
+	case "const":
+		return constImport
+	}
+	panic(fmt.Sprintf("parser: unknown import kind %q", kind))
+}
+
 type ImportReferences struct {
-	names map[string]struct{}
+	used map[string]importKinds
+}
+
+type importCollector struct {
+	imported map[string]importKinds
+	used     map[string]importKinds
+	pending  int
 }
 
 func (r *ParseResult) ImportReferences() ImportReferences {
-	aliases := map[string]struct{}{}
+	c := importCollector{
+		imported: map[string]importKinds{},
+		used:     map[string]importKinds{},
+	}
 	for _, ns := range r.Namespaces {
 		for _, u := range ns.Uses {
-			aliases[u.Alias] = struct{}{}
+			kind := importKindOf(u.Kind)
+			if c.imported[u.Alias]&kind == 0 {
+				c.imported[u.Alias] |= kind
+				c.pending++
+			}
 		}
 	}
-	refs := ImportReferences{names: make(map[string]struct{}, len(aliases))}
-	refs.collect(r.Tokens, r.importSpans, aliases)
-	return refs
+	c.collect(r.Tokens, r.importSpans)
+	return ImportReferences{used: c.used}
 }
 
 func (refs ImportReferences) Used(u UseNode) bool {
-	_, ok := refs.names[u.Alias]
-	return ok
+	return refs.used[u.Alias]&importKindOf(u.Kind) != 0
 }
 
-func (refs ImportReferences) collect(tokens []Token, skip []tokenSpan, aliases map[string]struct{}) {
-	for i := 0; i < len(tokens) && len(refs.names) < len(aliases); i++ {
+func (c *importCollector) collect(tokens []Token, skip []tokenSpan) {
+	for i := 0; i < len(tokens) && c.pending > 0; i++ {
 		if len(skip) > 0 && i == skip[0].start {
 			i = skip[0].end - 1
 			skip = skip[1:]
@@ -36,17 +73,41 @@ func (refs ImportReferences) collect(tokens []Token, skip []tokenSpan, aliases m
 		}
 		switch tok := tokens[i]; tok.Kind {
 		case TokenIdentifier:
-			refs.mark(tok.Value, aliases)
+			c.mark(tok.Value, nameImportKinds(tokens, i))
 		case TokenDocComment:
-			refs.markWords(tok.Value, aliases)
+			c.markWords(tok.Value)
 		case TokenComment:
 			if isAnnotationComment(tok.Value) {
-				refs.markWords(tok.Value, aliases)
+				c.markWords(tok.Value)
 			}
 		case TokenStringLiteral:
-			refs.collect(InterpolatedTokens(tok), nil, aliases)
+			c.collect(InterpolatedTokens(tok), nil)
 		}
 	}
+}
+
+func nameImportKinds(tokens []Token, i int) importKinds {
+	switch significantKind(tokens, PrevSignificant(tokens, i-1)) {
+	case TokenBackslash, TokenArrow, TokenDoubleColon,
+		TokenNamespace, TokenFunction, TokenClass, TokenInterface, TokenTrait, TokenEnum:
+		return 0
+	case TokenNew:
+		return classImport
+	}
+	switch significantKind(tokens, NextSignificant(tokens, i+1)) {
+	case TokenBackslash, TokenDoubleColon:
+		return classImport
+	case TokenOpenParen:
+		return classImport | functionImport
+	}
+	return classImport | constImport
+}
+
+func significantKind(tokens []Token, i int) TokenKind {
+	if i < 0 {
+		return TokenEOF
+	}
+	return tokens[i].Kind
 }
 
 func isAnnotationComment(comment string) bool {
@@ -54,7 +115,7 @@ func isAnnotationComment(comment string) bool {
 	return ok && strings.HasPrefix(strings.TrimLeft(body, " \t\r\n"), "@")
 }
 
-func (refs ImportReferences) markWords(text string, aliases map[string]struct{}) {
+func (c *importCollector) markWords(text string) {
 	for i := 0; i < len(text); {
 		if !IsIdentByte(text[i]) {
 			i++
@@ -64,12 +125,15 @@ func (refs ImportReferences) markWords(text string, aliases map[string]struct{})
 		for i < len(text) && IsIdentByte(text[i]) {
 			i++
 		}
-		refs.mark(text[start:i], aliases)
+		c.mark(text[start:i], anyImport)
 	}
 }
 
-func (refs ImportReferences) mark(name string, aliases map[string]struct{}) {
-	if _, ok := aliases[name]; ok {
-		refs.names[name] = struct{}{}
+func (c *importCollector) mark(name string, kinds importKinds) {
+	hit := c.imported[name] & kinds &^ c.used[name]
+	if hit == 0 {
+		return
 	}
+	c.used[name] |= hit
+	c.pending -= bits.OnesCount8(uint8(hit))
 }
