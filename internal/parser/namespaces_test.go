@@ -1,6 +1,10 @@
 package parser
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/Tusk-PHP/lsp/internal/php/token"
+)
 
 func TestParseFileGivesEachDeclarationItsNamespace(t *testing.T) {
 	file := ParseFile(`<?php
@@ -16,7 +20,7 @@ interface IB {}
 trait TB {}
 enum EB {}
 function fb() { return new class {}; }
-`)
+`, token.Latest)
 	if file == nil || len(file.Classes) != 2 || len(file.AnonymousClasses) != 1 {
 		t.Fatalf("ParseFile = %+v, want two classes and one anonymous class", file)
 	}
@@ -42,7 +46,7 @@ function fb() { return new class {}; }
 }
 
 func TestParseFileWithoutNamespaceUsesTheGlobalOne(t *testing.T) {
-	file := ParseFile("<?php\nuse X\\Dep;\nclass Foo {}\n")
+	file := ParseFile("<?php\nuse X\\Dep;\nclass Foo {}\n", token.Latest)
 	ns := file.Classes[0].Namespace
 	if ns == nil || ns.Name != "" || len(ns.Uses) != 1 {
 		t.Errorf("Foo's namespace = %+v, want the global one importing X\\Dep", ns)
@@ -50,7 +54,7 @@ func TestParseFileWithoutNamespaceUsesTheGlobalOne(t *testing.T) {
 }
 
 func TestNamespaceAtFindsTheBlockAroundAPosition(t *testing.T) {
-	file := ParseFile("<?php\nnamespace A;\nuse X\\Dep;\nf(); namespace B; g();\n")
+	file := ParseFile("<?php\nnamespace A;\nuse X\\Dep;\nf(); namespace B; g();\n", token.Latest)
 	for _, c := range []struct {
 		line, character int
 		want            string
@@ -69,7 +73,7 @@ func TestNamespaceAtFindsTheBlockAroundAPosition(t *testing.T) {
 	if got := file.NamespaceAt(3, 0).Uses; len(got) != 1 || got[0].FullName != `X\Dep` {
 		t.Errorf("A's imports = %+v, want X\\Dep", got)
 	}
-	braced := ParseFile("<?php\nnamespace A {\n    f();\n}\nnamespace {\n    g();\n}\n")
+	braced := ParseFile("<?php\nnamespace A {\n    f();\n}\nnamespace {\n    g();\n}\n", token.Latest)
 	if got := braced.NamespaceAt(2, 4); got == nil || got.Name != "A" {
 		t.Errorf("inside the braced block A: %+v", got)
 	}
@@ -90,7 +94,7 @@ func TestNamespaceAsAMemberOrRelativeNameStartsNoBlock(t *testing.T) {
 		"<?php\nnamespace App;\nuse X\\Dep;\n$r?->namespace('x');\n$r->namespace('y');\nclass Foo {}\n",
 		"<?php\nnamespace App;\nuse X\\Dep;\nnamespace\\helper();\nclass Foo {}\n",
 	} {
-		file := ParseFile(src)
+		file := ParseFile(src, token.Latest)
 		if len(file.Namespaces) != 2 {
 			t.Errorf("%q: %d namespaces, want the global one and App", src, len(file.Namespaces))
 		}

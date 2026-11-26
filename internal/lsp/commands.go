@@ -110,7 +110,7 @@ func (s *Server) debugDocument(uri string) string {
 
 	var findings []checks.Finding
 	if s.analysis != nil {
-		findings = s.analysis.NativeFindings(source)
+		findings = s.analysis.NativeFindings(uri, source)
 	}
 
 	v := introspect.ParseVerbosity(s.config().Introspection.Verbosity)

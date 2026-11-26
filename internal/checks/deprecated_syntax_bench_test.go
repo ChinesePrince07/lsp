@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/Tusk-PHP/lsp/internal/parser"
+	"github.com/Tusk-PHP/lsp/internal/php/token"
 )
 
 // deprecatedSyntaxBenchSource is a long class with closures, try/finally and
@@ -31,7 +32,7 @@ func BenchmarkDeprecatedSyntax(b *testing.B) {
 		}
 		source = string(data)
 	}
-	file := parser.ParseFile(source)
+	file := parser.ParseFile(source, token.Latest)
 	shared := &Shared{}
 	shared.parse(source) // the edit rules share one parse
 	b.ReportAllocs()
@@ -47,7 +48,7 @@ func BenchmarkDeprecatedSyntax(b *testing.B) {
 // tokens, as a yardstick for the one above.
 func BenchmarkUnreachableForComparison(b *testing.B) {
 	source := deprecatedSyntaxBenchSource()
-	file := parser.ParseFile(source)
+	file := parser.ParseFile(source, token.Latest)
 	shared := &Shared{}
 	shared.parse(source)
 	b.ReportAllocs()

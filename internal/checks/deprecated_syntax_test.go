@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/Tusk-PHP/lsp/internal/parser"
+	"github.com/Tusk-PHP/lsp/internal/php/token"
 )
 
 // deprecatedSyntax returns each finding as "line: covered text | message",
@@ -14,7 +15,7 @@ func deprecatedSyntax(t *testing.T, version, src string) []string {
 	t.Helper()
 	lines := strings.Split(src, "\n")
 	var out []string
-	for _, f := range (&DeprecatedSyntaxRule{PHPVersion: version}).Check(parser.ParseFile(src), src, nil) {
+	for _, f := range (&DeprecatedSyntaxRule{PHPVersion: version}).Check(parser.ParseFile(src, token.Latest), src, nil) {
 		if f.StartLine != f.EndLine {
 			t.Fatalf("finding spans lines %d to %d: %+v", f.StartLine, f.EndLine, f)
 		}

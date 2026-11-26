@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	phpparser "github.com/Tusk-PHP/lsp/internal/php/parser"
+	"github.com/Tusk-PHP/lsp/internal/php/token"
 	"github.com/Tusk-PHP/lsp/internal/protocol"
 )
 
@@ -15,7 +17,7 @@ func callbackOf(t *testing.T, source string) *Callback {
 	}
 	line := strings.Count(source[:i], "\n")
 	pos := protocol.Position{Line: line, Character: i - strings.LastIndex(source[:i], "\n") + 1}
-	ctx := NewDocument("file:///c.php", source).NameAt(pos)
+	ctx := NewDocument("file:///c.php", source, phpparser.OnlyGrammar(token.Latest)).NameAt(pos)
 	if ctx == nil || ctx.SymbolText != "go" {
 		t.Fatalf("NameAt(%v) = %+v, want the word go", pos, ctx)
 	}

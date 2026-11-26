@@ -57,7 +57,7 @@ func (a *Analyzer) occurrencesIn(r *resolve.Resolver, target referenceTarget, ur
 	if !mentions(source, target.sym) {
 		return nil
 	}
-	return a.occurrencesInDocument(r, target, sourcectx.NewDocument(uri, source), source)
+	return a.occurrencesInDocument(r, target, sourcectx.NewDocument(uri, source, a.index.GrammarOf(uri)), source)
 }
 
 func mentions(source string, target *symbols.Symbol) bool {

@@ -6,6 +6,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/Tusk-PHP/lsp/internal/php/token"
 )
 
 // fuzzTestdataRoot returns the absolute path to the repository's testdata directory.
@@ -67,7 +69,7 @@ func FuzzParseFile(f *testing.F) {
 					t.Errorf("ParseFile panicked: %v", r)
 				}
 			}()
-			result = ParseFile(src)
+			result = ParseFile(src, token.Latest)
 		}()
 		if result == nil {
 			t.Errorf("ParseFile returned nil for input of length %d", len(src))

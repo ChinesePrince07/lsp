@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/Tusk-PHP/lsp/internal/parser"
+	"github.com/Tusk-PHP/lsp/internal/php/token"
 	"github.com/Tusk-PHP/lsp/internal/symbols"
 	"github.com/Tusk-PHP/lsp/internal/textpos"
 )
@@ -212,7 +213,7 @@ class Usage {
 	idx := symbols.NewIndex()
 	idx.IndexFile("file:///lib.php", library("Person"))
 	e := NewEngine(idx)
-	file := parser.ParseFile(usage)
+	file := parser.ParseFile(usage, token.Latest)
 	lines := SplitLines(usage)
 	line := lineContaining(t, lines, "echo $p")
 	pos := textpos.Position{Line: line, Character: strings.LastIndex(lines[line], "$p") + 1}

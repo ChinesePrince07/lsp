@@ -223,7 +223,7 @@ func runIntrospect(args []string) error {
 
 	// Run the native rules synchronously, wired as the server wires them, for
 	// a self-consistent dump.
-	findings := session.New(ws, session.Options{}).NativeFindings(source)
+	findings := session.New(ws, session.Options{}).NativeFindings(uri, source)
 
 	v := introspect.ParseVerbosity(*verbosityFlag)
 	in := introspect.Input{

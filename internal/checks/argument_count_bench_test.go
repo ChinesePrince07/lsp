@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/Tusk-PHP/lsp/internal/parser"
+	"github.com/Tusk-PHP/lsp/internal/php/token"
 	"github.com/Tusk-PHP/lsp/internal/symbols"
 )
 
@@ -23,7 +24,7 @@ func BenchmarkArgumentCountInNamespaceBlocks(b *testing.B) {
 	idx.RegisterBuiltins()
 	idx.IndexFile("file:///lib.php", "<?php\nnamespace Lib;\nfunction helper($n) {}\n")
 	idx.IndexFile("file:///blocks.php", source)
-	file := parser.ParseFile(source)
+	file := parser.ParseFile(source, token.Latest)
 	b.ReportAllocs()
 	for b.Loop() {
 		if got := (&ArgumentCountRule{}).Check(file, source, idx); len(got) != 0 {

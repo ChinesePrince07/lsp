@@ -43,7 +43,7 @@ func TestAnalyzeReportsNativeFindings(t *testing.T) {
 		}
 	}
 	found := false
-	for _, f := range s.NativeFindings(undefinedVariable) {
+	for _, f := range s.NativeFindings(uri, undefinedVariable) {
 		found = found || f.Code == rule.UndefinedVariable
 	}
 	if !found {
@@ -135,7 +135,7 @@ func TestEditorFeaturesShareTheSessionsResolvers(t *testing.T) {
 	const uri = "file:///probe/Foo.php"
 	src := "<?php\nclass Foo { public function bar(): Foo { return $this; } }\n$foo = new Foo();\n"
 	s.ws.Index.IndexFile(uri, src)
-	file := parser.ParseFile(src)
+	file := parser.ParseFileIn(src, s.ws.Index.GrammarOf(uri))
 	pos := textpos.Position{Line: 3, Character: 0}
 	if got := s.expression("$foo->bar()", src, pos, file); got != "Foo" {
 		t.Errorf("expression = %q, want Foo", got)

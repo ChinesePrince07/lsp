@@ -127,10 +127,10 @@ func (p *Provider) analyze(uri, source string, withSaveRules bool) []Diagnostic 
 		// is found in that PHP is reported, at its place in the view.
 		in := p.ViewTypes.For(uri)
 		doc := blade.CompileWith(source, blade.CompileOptions{Vars: in.BladeVars(), Defined: in.Complete, Custom: p.bladeCustom()})
-		diags = toTemplate(doc, p.analyzeNative(cfg, doc.PHP, shared, true, !in.Complete))
+		diags = toTemplate(doc, p.analyzeNative(cfg, uri, doc.PHP, shared, true, !in.Complete))
 		diags = append(diags, p.analyzeBlade(cfg, source)...)
 	} else {
-		diags = p.analyzeNative(cfg, source, shared, false, workspace.IsTemplate(uri))
+		diags = p.analyzeNative(cfg, uri, source, shared, false, workspace.IsTemplate(uri))
 	}
 	p.mu.RLock()
 	if cached, ok := p.toolResults[uri]; ok {
@@ -155,9 +155,9 @@ func (p *Provider) analyze(uri, source string, withSaveRules bool) []Diagnostic 
 	return p.dropSuppressed(cfg, uri, source, shared, diags)
 }
 
-func (p *Provider) analyzeNative(cfg *config.Config, source string, shared *checks.Shared, bladePHP, includedFile bool) []Diagnostic {
+func (p *Provider) analyzeNative(cfg *config.Config, uri, source string, shared *checks.Shared, bladePHP, includedFile bool) []Diagnostic {
 	rules := EditRules(p.ruleOptions(bladePHP, includedFile), shared)
-	return toDiagnostics(cfg, p.runRules(cfg, rules, parser.ParseFile(source), source))
+	return toDiagnostics(cfg, p.runRules(cfg, rules, parser.ParseFileIn(source, p.index.GrammarOf(uri)), source))
 }
 
 func (p *Provider) ruleOptions(bladePHP, includedFile bool) NativeRulesOptions {
@@ -280,7 +280,7 @@ func (p *Provider) saveDiagnostics(cfg *config.Config, uri, source string) []Dia
 		doc = blade.CompileWith(source, blade.CompileOptions{Vars: p.ViewTypes.For(uri).BladeVars(), Custom: p.bladeCustom()})
 		source = doc.PHP
 	}
-	diags := toDiagnostics(cfg, p.runRules(cfg, SaveRules(p.ruleOptions(doc != nil, false)), parser.ParseFile(source), source))
+	diags := toDiagnostics(cfg, p.runRules(cfg, SaveRules(p.ruleOptions(doc != nil, false)), parser.ParseFileIn(source, p.index.GrammarOf(uri)), source))
 	if doc != nil {
 		diags = toTemplate(doc, diags)
 	}
@@ -429,7 +429,7 @@ func findingToDiagnostic(f checks.Finding) Diagnostic {
 // NativeFindings returns what every native rule finds in a PHP file's
 // source, with nothing filtered by the configuration or suppressed: the raw
 // findings introspection shows.
-func (p *Provider) NativeFindings(source string) []checks.Finding {
+func (p *Provider) NativeFindings(uri, source string) []checks.Finding {
 	rules := NativeRules(p.ruleOptions(false, false))
-	return checks.CheckFile(parser.ParseFile(source), source, p.index, rules)
+	return checks.CheckFile(parser.ParseFileIn(source, p.index.GrammarOf(uri)), source, p.index, rules)
 }

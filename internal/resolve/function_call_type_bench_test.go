@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/Tusk-PHP/lsp/internal/parser"
+	"github.com/Tusk-PHP/lsp/internal/php/token"
 	"github.com/Tusk-PHP/lsp/internal/symbols"
 	"github.com/Tusk-PHP/lsp/internal/textpos"
 )
@@ -24,7 +25,7 @@ func BenchmarkFunctionCallTypeInANamespaceBlock(b *testing.B) {
 	source := src.String()
 	idx := symbols.NewIndex()
 	idx.IndexFile("file:///blocks.php", source)
-	file := parser.ParseFile(source)
+	file := parser.ParseFile(source, token.Latest)
 	lines := SplitLines(source)
 	r := NewResolver(idx)
 	pos := textpos.Position{Line: len(lines) - 1}

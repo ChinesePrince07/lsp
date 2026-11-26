@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/Tusk-PHP/lsp/internal/parser"
+	"github.com/Tusk-PHP/lsp/internal/php/token"
 	"github.com/Tusk-PHP/lsp/internal/symbols"
 	"github.com/Tusk-PHP/lsp/internal/textpos"
 )
@@ -33,7 +34,7 @@ func manyFiles(n, padding int) (*symbols.Index, []resolvedFile) {
 		b.WriteString("        $a = new " + class + "();\n        $b = $a->next();\n        foreach ($items as $i) { $c = $b; }\n        $f = function () use ($c) { return $c; };\n        return $c;\n    }\n}\n")
 		source := b.String()
 		lines := SplitLines(source)
-		files[k] = resolvedFile{lines: lines, file: parser.ParseFile(source), want: `App\` + class, read: textpos.Position{Line: len(lines) - 4, Character: 16}}
+		files[k] = resolvedFile{lines: lines, file: parser.ParseFile(source, token.Latest), want: `App\` + class, read: textpos.Position{Line: len(lines) - 4, Character: 16}}
 	}
 	return idx, files
 }
@@ -192,7 +193,7 @@ func TestOneResolverFollowsTheLinesItIsHanded(t *testing.T) {
 func TestVariablesResolveWithoutAnIndex(t *testing.T) {
 	source := "<?php\nfunction f() {\n    $a = new \\DateTime();\n    return $a;\n}\n"
 	r := NewResolver(nil)
-	got := r.ResolveVariableTypeTyped("$a", SplitLines(source), textpos.Position{Line: 3, Character: 12}, parser.ParseFile(source))
+	got := r.ResolveVariableTypeTyped("$a", SplitLines(source), textpos.Position{Line: 3, Character: 12}, parser.ParseFile(source, token.Latest))
 	if got.FQN != "DateTime" {
 		t.Errorf("got %q, want DateTime", got.FQN)
 	}
@@ -256,7 +257,7 @@ func BenchmarkFreshResolverOnABigFile(b *testing.B) {
 	}
 	src.WriteString("    }\n}\n")
 	source := src.String()
-	file := parser.ParseFile(source)
+	file := parser.ParseFile(source, token.Latest)
 	pos := textpos.Position{Line: 3, Character: 30}
 	lines := SplitLines(source)
 	e := NewEngine(idx)

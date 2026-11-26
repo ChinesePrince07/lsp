@@ -10,6 +10,8 @@ import (
 	"sync/atomic"
 
 	"github.com/Tusk-PHP/lsp/internal/parser"
+	phpparser "github.com/Tusk-PHP/lsp/internal/php/parser"
+	"github.com/Tusk-PHP/lsp/internal/php/token"
 	"github.com/Tusk-PHP/lsp/internal/textpos"
 )
 
@@ -140,6 +142,7 @@ type ParamInfo struct {
 }
 
 type Index struct {
+	grammars          phpparser.GrammarRange
 	attributedSymbols atomic.Bool
 	// generation counts changes to the index, so caches built from it can
 	// tell when they're out of date.
@@ -211,7 +214,12 @@ func (idx *Index) MayNarrow(name string) bool {
 }
 
 func NewIndex() *Index {
+	return NewIndexFor(phpparser.AnyGrammar())
+}
+
+func NewIndexFor(grammars phpparser.GrammarRange) *Index {
 	return &Index{
+		grammars:             grammars,
 		symbols:              make(map[string]*Symbol),
 		nameIndex:            make(map[string][]string),
 		foldIndex:            make(map[string][]string),
@@ -233,6 +241,33 @@ func NewIndex() *Index {
 	}
 }
 
+var builtinGrammars = phpparser.OnlyGrammar(token.Latest)
+
+func (idx *Index) Grammars() phpparser.GrammarRange {
+	idx.mu.RLock()
+	defer idx.mu.RUnlock()
+	return idx.grammars
+}
+
+func (idx *Index) GrammarOf(uri string) phpparser.GrammarRange {
+	idx.mu.RLock()
+	defer idx.mu.RUnlock()
+	if indexed, ok := idx.fileSource[uri]; ok {
+		return idx.grammarsForLocked(indexed.from).After(indexed.grammar)
+	}
+	if disk, ok := idx.diskSources[uri]; ok {
+		return idx.grammarsForLocked(SourceVendor).After(disk.grammar)
+	}
+	return idx.grammars
+}
+
+func (idx *Index) grammarsForLocked(src SymbolSource) phpparser.GrammarRange {
+	if src == SourceBuiltin {
+		return builtinGrammars
+	}
+	return idx.grammars
+}
+
 func (idx *Index) IndexFile(uri string, source string) {
 	idx.IndexFileWithSource(uri, source, SourceProject)
 }
@@ -241,7 +276,7 @@ func (idx *Index) IndexFile(uri string, source string) {
 // merging virtual members from @property/@method docblocks into existing class symbols.
 // Classes that don't already exist in the index are indexed normally.
 func (idx *Index) IndexIDEHelperFile(uri string, source string) {
-	file := parser.ParseFile(source)
+	file := parser.ParseFileIn(source, idx.GrammarOf(uri))
 	if file == nil {
 		return
 	}
@@ -250,7 +285,7 @@ func (idx *Index) IndexIDEHelperFile(uri string, source string) {
 
 	// Remove any previously indexed symbols from this URI (for re-indexing)
 	idx.removeFileSymbols(uri)
-	idx.fileSource[uri] = indexedText{text: source, ideHelper: true}
+	idx.fileSource[uri] = indexedText{text: source, ideHelper: true, grammar: file.Grammar}
 	if _, ok := idx.fileSymbols[uri]; !ok {
 		idx.fileSymbols[uri] = nil
 		idx.files.add(uri)
@@ -343,12 +378,14 @@ type indexedText struct {
 	text      string
 	from      SymbolSource
 	ideHelper bool
+	grammar   token.Version
 }
 
 type diskSource struct {
-	size   int
-	digest uint64
-	words  wordFilter
+	size    int
+	digest  uint64
+	words   wordFilter
+	grammar token.Version
 }
 
 func (d diskSource) sameText(other diskSource) bool {
@@ -361,13 +398,15 @@ func (idx *Index) IndexFileWithSource(uri string, source string, src SymbolSourc
 	if src == SourceVendor {
 		disk = diskSource{size: len(source), digest: maphash.String(idx.textSeed, source)}
 	}
-	if idx.indexedAlready(uri, indexed, disk) {
+	grammars, already := idx.indexedAlready(uri, indexed, disk)
+	if already {
 		return
 	}
-	file := parser.ParseFile(source)
+	file := parser.ParseFileIn(source, grammars)
 	if file == nil {
 		return
 	}
+	indexed.grammar, disk.grammar = file.Grammar, file.Grammar
 	if src == SourceVendor {
 		file.Detach()
 		disk.words = newWordFilter(source)
@@ -390,15 +429,26 @@ func (idx *Index) replaceFileLocked(uri string, indexed indexedText, disk diskSo
 	idx.reattachForeignMembersLocked(foreign)
 }
 
-func (idx *Index) indexedAlready(uri string, indexed indexedText, disk diskSource) bool {
+// indexedAlready reports whether uri is indexed with this text already, and
+// otherwise the grammars to parse it with: the project's range, after the
+// grammar the file was read with before.
+func (idx *Index) indexedAlready(uri string, indexed indexedText, disk diskSource) (phpparser.GrammarRange, bool) {
 	idx.mu.RLock()
 	defer idx.mu.RUnlock()
+	grammars := idx.grammarsForLocked(indexed.from)
 	if indexed.from == SourceVendor {
 		previous, ok := idx.diskSources[uri]
-		return ok && previous.sameText(disk)
+		if !ok {
+			return grammars, false
+		}
+		return grammars.After(previous.grammar), previous.sameText(disk)
 	}
 	previous, ok := idx.fileSource[uri]
-	return ok && previous == indexed
+	if !ok {
+		return grammars, false
+	}
+	same := previous.text == indexed.text && previous.from == indexed.from && !previous.ideHelper
+	return grammars.After(previous.grammar), same
 }
 
 // foreignMembersLocked returns, by class, the members other files added to

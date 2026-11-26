@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/Tusk-PHP/lsp/internal/parser"
+	"github.com/Tusk-PHP/lsp/internal/php/token"
 	"github.com/Tusk-PHP/lsp/internal/symbols"
 )
 
@@ -46,7 +47,7 @@ func TestUnknownClassResolvesThroughTheNamespaceBlockOfTheName(t *testing.T) {
 				idx := symbols.NewIndex()
 				idx.IndexFile("file:///lib.php", "<?php\nnamespace "+d.namespace+";\nclass Thing {}\n")
 				idx.IndexFile("file:///test.php", source)
-				findings := (&UnknownClassRule{}).Check(parser.ParseFile(source), source, idx)
+				findings := (&UnknownClassRule{}).Check(parser.ParseFile(source, token.Latest), source, idx)
 				if len(findings) != 1 || findings[0].StartLine != d.wantLine[form] || findings[0].Message != "Unknown class 'Thing'" {
 					t.Fatalf("with only %s\\Thing declared, findings = %+v; want one unknown Thing on line %d", d.namespace, findings, d.wantLine[form])
 				}
@@ -73,7 +74,7 @@ class Other { #[Marker] public function g() {} }
 	idx := symbols.NewIndex()
 	idx.IndexFile("file:///test.php", source)
 	var got []string
-	for _, f := range (&InvalidOverrideRule{}).Check(parser.ParseFile(source), source, idx) {
+	for _, f := range (&InvalidOverrideRule{}).Check(parser.ParseFile(source, token.Latest), source, idx) {
 		got = append(got, f.Message)
 	}
 	want := []string{
@@ -100,7 +101,7 @@ class Other {}
 	idx := symbols.NewIndex()
 	idx.IndexFile("file:///trait.php", "<?php\nnamespace A;\ntrait UsesHelper { public function run() { return $this->helper(); } }\n")
 	idx.IndexFile("file:///test.php", source)
-	findings := (&UnusedPrivateRule{}).Check(parser.ParseFile(source), source, idx)
+	findings := (&UnusedPrivateRule{}).Check(parser.ParseFile(source, token.Latest), source, idx)
 	if len(findings) != 1 || findings[0].Message != "Private method 'Worker::unused' is never used" {
 		t.Errorf("findings = %+v; want only Worker::unused", findings)
 	}
@@ -117,7 +118,7 @@ namespace B;
 class Other {}
 `
 	checker := &UnknownMemberRule{TypeResolver: func(string, string, int, int, *parser.FileNode) string { return "" }}
-	got := unknownMemberMessages(checker.Check(parser.ParseFile(source), source, symbols.NewIndex()))
+	got := unknownMemberMessages(checker.Check(parser.ParseFile(source, token.Latest), source, symbols.NewIndex()))
 	want := []string{"Unknown member 'missing' on 'Plain'", "Unknown member 'Off' on 'Mode'"}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("got %q, want %q", got, want)
@@ -141,7 +142,7 @@ Route::namespace('Admin')->group(fn () => Route::get('/', [UserController::class
 	idx.IndexFile("file:///UserController.php", "<?php\nnamespace App\\Http\\Controllers;\nclass UserController {}\n")
 	idx.IndexFile("file:///Route.php", "<?php\nnamespace Illuminate\\Support\\Facades;\nclass Route {}\n")
 	idx.IndexFile("file:///routes/web.php", source)
-	if findings := (&UnknownClassRule{}).Check(parser.ParseFile(source), source, idx); len(findings) != 0 {
+	if findings := (&UnknownClassRule{}).Check(parser.ParseFile(source, token.Latest), source, idx); len(findings) != 0 {
 		t.Fatalf("findings = %+v, want none", findings)
 	}
 }

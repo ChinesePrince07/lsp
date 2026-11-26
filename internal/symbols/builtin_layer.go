@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/Tusk-PHP/lsp/internal/parser"
+	"github.com/Tusk-PHP/lsp/internal/php/token"
 	"github.com/Tusk-PHP/lsp/internal/stubs"
 )
 
@@ -16,7 +17,7 @@ func isBuiltinURI(uri string) bool {
 
 func (p BuiltinProfile) Equal(other BuiltinProfile) bool {
 	a, b := normalizeBuiltinProfile(p), normalizeBuiltinProfile(other)
-	return a.PHPVersion == b.PHPVersion && slices.Equal(a.Extensions, b.Extensions)
+	return a.PHPVersion == b.PHPVersion && slices.Equal(a.Extensions, b.Extensions) && a.Grammars == b.Grammars
 }
 
 func (idx *Index) ReplaceBuiltins(profile BuiltinProfile) error {
@@ -27,14 +28,17 @@ func (idx *Index) ReplaceBuiltins(profile BuiltinProfile) error {
 	}
 	uris := make([]string, len(entries))
 	decls := make([][]*Symbol, len(entries))
+	grammars := make([]token.Version, len(entries))
 	for i, entry := range entries {
 		uris[i] = "builtin://" + entry.Path
-		if file := parser.ParseFile(entry.Content); file != nil {
+		if file := parser.ParseFileIn(entry.Content, builtinGrammars); file != nil {
 			decls[i] = fileDeclarations(uris[i], file)
+			grammars[i] = file.Grammar
 		}
 	}
 	idx.mu.Lock()
 	defer idx.mu.Unlock()
+	idx.grammars = profile.Grammars
 	for uri := range idx.fileSymbols {
 		if isBuiltinURI(uri) {
 			idx.removeFileSymbols(uri)
@@ -45,7 +49,7 @@ func (idx *Index) ReplaceBuiltins(profile BuiltinProfile) error {
 		if decls[i] == nil {
 			continue
 		}
-		idx.fileSource[uris[i]] = indexedText{text: entry.Content, from: SourceBuiltin}
+		idx.fileSource[uris[i]] = indexedText{text: entry.Content, from: SourceBuiltin, grammar: grammars[i]}
 		idx.addDeclarationsLocked(uris[i], decls[i], SourceBuiltin)
 	}
 	return nil

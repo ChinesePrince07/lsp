@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Tusk-PHP/lsp/internal/parser"
+	"github.com/Tusk-PHP/lsp/internal/php/token"
 )
 
 func modelFile(version, classes, methods int) string {
@@ -177,7 +178,7 @@ class User {
 func BenchmarkReindexWriteLockHeld(b *testing.B) {
 	const uri = "file:///reindexed.php"
 	texts := [2]string{modelFile(0, 20, 20), modelFile(1, 20, 20)}
-	files := [2]*parser.FileNode{parser.ParseFile(texts[0]), parser.ParseFile(texts[1])}
+	files := [2]*parser.FileNode{parser.ParseFile(texts[0], token.Latest), parser.ParseFile(texts[1], token.Latest)}
 	idx := NewIndex()
 	idx.IndexFile("file:///other.php", otherModels(200))
 	idx.IndexFile(uri, texts[0])

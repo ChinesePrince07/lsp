@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"unsafe"
+
+	"github.com/Tusk-PHP/lsp/internal/php/token"
 )
 
 func aliased(v reflect.Value, lo, hi uintptr, path string, seen map[uintptr]bool, found *[]string) {
@@ -66,7 +68,7 @@ const laravelModelPath = "../../testdata/laravel/vendor/laravel/framework/src/Il
 
 func assertDetached(t *testing.T, source string) {
 	t.Helper()
-	file := ParseFile(source)
+	file := ParseFile(source, token.Latest)
 	file.Detach()
 	lo := uintptr(unsafe.Pointer(unsafe.StringData(source)))
 	var found []string
@@ -96,7 +98,7 @@ func BenchmarkDetach(b *testing.B) {
 	}
 	files := make([]*FileNode, b.N)
 	for i := range files {
-		files[i] = ParseFile(string(data))
+		files[i] = ParseFile(string(data), token.Latest)
 	}
 	b.ReportAllocs()
 	b.ResetTimer()

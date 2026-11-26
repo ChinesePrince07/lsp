@@ -12,5 +12,5 @@ type fileAnalysis interface {
 	Saved(uri, source string)
 	RunTools(uri, filePath string) bool
 	Closed(uri string)
-	NativeFindings(source string) []checks.Finding
+	NativeFindings(uri, source string) []checks.Finding
 }

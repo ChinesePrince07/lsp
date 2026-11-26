@@ -6,6 +6,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/Tusk-PHP/lsp/internal/php/token"
 )
 
 // ecosystemTestdataRoot returns the absolute path to the repository's testdata directory.
@@ -50,7 +52,7 @@ func TestPhpFeaturesParseClean(t *testing.T) {
 						t.Errorf("ParseFile panicked on %s: %v", name, r)
 					}
 				}()
-				fileNode = ParseFile(sourceStr)
+				fileNode = ParseFile(sourceStr, token.Latest)
 			}()
 			if fileNode == nil {
 				t.Errorf("ParseFile returned nil for %s", name)
@@ -118,7 +120,7 @@ func TestTempestFixtureParseNoPanic(t *testing.T) {
 						t.Errorf("ParseFile panicked on %s: %v", rel, r)
 					}
 				}()
-				fileNode = ParseFile(sourceStr)
+				fileNode = ParseFile(sourceStr, token.Latest)
 			}()
 			if fileNode == nil {
 				t.Errorf("ParseFile returned nil for %s", rel)

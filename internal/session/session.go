@@ -217,8 +217,8 @@ func (s *Session) Closed(uri string) {
 // NativeFindings returns what every native rule finds in a PHP file's
 // source, with nothing filtered or suppressed: the raw findings introspection
 // shows.
-func (s *Session) NativeFindings(source string) []checks.Finding {
-	return s.diag.NativeFindings(source)
+func (s *Session) NativeFindings(uri, source string) []checks.Finding {
+	return s.diag.NativeFindings(uri, source)
 }
 
 // SourceFiles lists the project's own files that are checked: its indexed

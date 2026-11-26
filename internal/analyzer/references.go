@@ -31,7 +31,7 @@ func (a *Analyzer) findSymbolOccurrences(r *resolve.Resolver, sym *symbols.Symbo
 		if src == "" {
 			continue
 		}
-		if found := locationsIn(uris[i], a.occurrencesInDocument(r, target, sourcectx.NewDocument(uris[i], src), src)); len(found) > 0 {
+		if found := locationsIn(uris[i], a.occurrencesInDocument(r, target, sourcectx.NewDocument(uris[i], src, a.index.GrammarOf(uris[i])), src)); len(found) > 0 {
 			locs = append(locs, found...)
 			sources[uris[i]] = src
 		}

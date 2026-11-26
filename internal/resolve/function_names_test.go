@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/Tusk-PHP/lsp/internal/parser"
+	"github.com/Tusk-PHP/lsp/internal/php/token"
 	"github.com/Tusk-PHP/lsp/internal/symbols"
 )
 
@@ -15,7 +16,7 @@ namespace App;
 use Vendor\Lib;
 use function Other\helper;
 `
-	file := parser.ParseFile(src)
+	file := parser.ParseFile(src, token.Latest)
 	cases := map[string]string{
 		`\Uri\WhatWg\url_percent_encode`: `Uri\WhatWg\url_percent_encode`,
 		`Lib\run`:                        `Vendor\Lib\run`,
@@ -46,7 +47,7 @@ func TestFunctionNamesNeedAFileAndAName(t *testing.T) {
 	if _, ok := FunctionNames("f", nil); ok {
 		t.Error("no namespace, no names")
 	}
-	if _, ok := FunctionNames(" \\", parser.ParseFile("<?php\n").NamespaceAt(0, 0)); ok {
+	if _, ok := FunctionNames(" \\", parser.ParseFile("<?php\n", token.Latest).NamespaceAt(0, 0)); ok {
 		t.Error("an empty name has no names")
 	}
 }
@@ -77,7 +78,7 @@ func TestCalledFunctionFindsOnlyAFunctionByPHPsRules(t *testing.T) {
 	idx.IndexFile("file:///f.php", "<?php\nnamespace App;\nfunction local() {}\n")
 	idx.IndexFile("file:///g.php", "<?php\nfunction helper() {}\n")
 	r := NewResolver(idx)
-	file := parser.ParseFile("<?php\nnamespace App;\n")
+	file := parser.ParseFile("<?php\nnamespace App;\n", token.Latest)
 	for name, want := range map[string]string{"local": `App\local`, "HELPER": "helper", `\helper`: "helper"} {
 		if fn := r.CalledFunction(name, file.NamespaceAt(2, 0)); fn == nil || fn.FQN != want {
 			t.Errorf("CalledFunction(%q) = %+v, want %s", name, fn, want)
