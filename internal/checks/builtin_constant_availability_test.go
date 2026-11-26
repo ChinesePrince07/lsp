@@ -69,3 +69,21 @@ func TestBuiltinUnavailableIgnoresAConstantTheProjectDeclares(t *testing.T) {
 	}
 }
 
+func TestBuiltinUnavailableReportsConstantsWithoutAnIndex(t *testing.T) {
+	source := "<?php\n$parts = PATHINFO_ALL;\n"
+	var got []string
+	for _, f := range (&BuiltinUnavailableRule{PHPVersion: "7.4"}).Check(parser.ParseFile(source, token.Latest), source, nil) {
+		got = append(got, f.Message)
+	}
+	if want := []string{"Constant 'PATHINFO_ALL' requires PHP >= 8.0"}; !slices.Equal(got, want) {
+		t.Errorf("with no index to find a project's own declaration, the constant is reported: got %v, want %v", got, want)
+	}
+}
+
+func TestBuiltinUnavailableOnlyTrustsDefinedCalledWithALiteralName(t *testing.T) {
+	source := "<?php\n$name = 'PATHINFO_ALL';\nif (defined($name) && $flags->defined) {\n    $parts = PATHINFO_ALL;\n}\n"
+	got := unavailableConstantMessages(t, "7.4", source)
+	if want := []string{"Constant 'PATHINFO_ALL' requires PHP >= 8.0"}; !slices.Equal(got, want) {
+		t.Errorf("defined() of a variable, and a property named defined, guard nothing: got %v, want %v", got, want)
+	}
+}
