@@ -359,9 +359,18 @@ func TestRenderImplementMissingMethodWritesOnlyTypesTheVersionCanDeclare(t *test
 		{"int|string", token.PHP80},
 		{"mixed", token.PHP80},
 		{"static", token.PHP80},
+		{"string|false", token.PHP80},
+		{"Countable|null", token.PHP80},
 		{"never", token.PHP81},
 		{"Countable&Traversable", token.PHP81},
 		{"(Countable&Traversable)|array", token.PHP82},
+		{"(Countable&Traversable)|null", token.PHP82},
+		{"null", token.PHP82},
+		{"false", token.PHP82},
+		{"?false", token.PHP82},
+		{"false|null", token.PHP82},
+		{"true", token.PHP82},
+		{"int|true", token.PHP82},
 	} {
 		member := &symbols.Symbol{Name: "run", ReturnType: tc.typ, Source: symbols.SourceBuiltin}
 		for php := token.PHP74; php <= token.Latest; php++ {
@@ -440,5 +449,31 @@ interface Store extends Reads {
 	}
 	if strings.Contains(text, "abstract") {
 		t.Errorf("an implementation isn't abstract:\n%s", text)
+	}
+}
+
+func TestGetCodeActionsImplementMissingMethodsRendersEveryNativeType(t *testing.T) {
+	source := "<?php\nnamespace App;\n\nclass Box implements Holds {\n}\n"
+	text := implementMissingMethodsText(t, map[string]string{
+		"file:///test.php": source,
+		"file:///holds.php": `<?php
+namespace App;
+interface Holds {
+    function area(): float;
+    public function each(callable $fn, ?callable $fallback = null): iterable;
+    public function read(string $id): string|false;
+    public function pick((\Countable&\Traversable)|null $items): true;
+}
+`,
+	}, "file:///test.php", 3)
+	for _, want := range []string{
+		"public function area(): float",
+		"public function each(callable $fn, ?callable $fallback = null): iterable",
+		"public function read(string $id): string|false",
+		"public function pick((\\Countable&\\Traversable)|null $items): true",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing %q in:\n%s", want, text)
+		}
 	}
 }
