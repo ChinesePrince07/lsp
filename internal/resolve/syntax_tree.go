@@ -36,13 +36,13 @@ func newSyntaxTree(src string, tree *ast.File) *syntaxTree {
 func (t *syntaxTree) namedVarDocs() map[string]uint32 {
 	ends := make(map[string]uint32)
 	for _, d := range t.root.Docs {
-		text := t.text(d.Comment)
+		text := t.text(d.Doc)
 		if !strings.Contains(text, "var") {
 			continue
 		}
 		for _, v := range parser.ParseDocBlock(text).Vars {
 			if _, seen := ends[v.Name]; v.Name != "" && !seen {
-				ends[v.Name] = d.Comment.End
+				ends[v.Name] = d.Doc.End
 			}
 		}
 	}
