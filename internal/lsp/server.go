@@ -109,7 +109,7 @@ type Server struct {
 }
 
 func NewServer(reader io.Reader, writer io.Writer, logger *log.Logger) *Server {
-	s := &Server{index: symbols.NewIndex(), schemaCache: models.NewSchemaCache(), docs: document.NewStore(symbols.URIToPath), indexed: make(chan struct{}), modelsAnalyzed: make(chan struct{}), diagSlots: make(chan struct{}, runtime.GOMAXPROCS(0)), reader: bufio.NewReader(reader), writer: writer, logger: logger, exitFunc: os.Exit}
+	s := &Server{index: symbols.NewIndex(), schemaCache: models.NewSchemaCache(), docs: document.NewStore(), indexed: make(chan struct{}), modelsAnalyzed: make(chan struct{}), diagSlots: make(chan struct{}, runtime.GOMAXPROCS(0)), reader: bufio.NewReader(reader), writer: writer, logger: logger, exitFunc: os.Exit}
 	s.cfg.Store(config.DefaultConfig())
 	return s
 }

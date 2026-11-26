@@ -4,12 +4,10 @@ import (
 	"errors"
 	"strings"
 	"testing"
-
-	"github.com/Tusk-PHP/lsp/internal/symbols"
 )
 
 func TestStoreKeepsTextAndVersion(t *testing.T) {
-	s := NewStore(symbols.URIToPath)
+	s := NewStore()
 	s.Open("file:///b.php", 1, "<?php\n$a;\n", false)
 	s.Open("file:///a.php", 3, "<?php\n", false)
 	changed, err := s.Change("file:///b.php", 2, UTF16, []Change{{Range: at(1, 1, 1, 2), Text: "b"}})
@@ -42,7 +40,7 @@ func TestStoreKeepsTextAndVersion(t *testing.T) {
 }
 
 func TestStoreCurrentFollowsEveryWriteNotTheText(t *testing.T) {
-	s := NewStore(symbols.URIToPath)
+	s := NewStore()
 	first := s.Open("file:///a.php", 1, "<?php\n", false)
 	if !s.Current(first) {
 		t.Fatal("a fresh snapshot is not current")
@@ -69,7 +67,7 @@ func TestStoreCurrentFollowsEveryWriteNotTheText(t *testing.T) {
 }
 
 func TestStoreRejectsChangesItCannotApply(t *testing.T) {
-	s := NewStore(symbols.URIToPath)
+	s := NewStore()
 	if _, err := s.Change("file:///x.php", 2, UTF16, []Change{{Text: "x"}}); !errors.Is(err, ErrNotOpen) || !strings.Contains(err.Error(), "file:///x.php, version 2") {
 		t.Errorf("change to a closed document: %v", err)
 	}
@@ -84,7 +82,7 @@ func TestStoreRejectsChangesItCannotApply(t *testing.T) {
 
 func TestStoreRefusesRangeEditsAfterARejectedChange(t *testing.T) {
 	const uri = "file:///a.php"
-	s := NewStore(symbols.URIToPath)
+	s := NewStore()
 	s.Open(uri, 1, "<?php\nfoo();\n", false)
 	if _, err := s.Change(uri, 2, UTF16, []Change{{Range: at(1, 3, 1, 1), Text: "x"}}); err == nil || errors.Is(err, ErrDiverged) {
 		t.Fatalf("the first rejected change: %v, want the reason it can't apply", err)
@@ -124,7 +122,7 @@ func TestStoreOnlyAReopenOrTheFullTextEndsADivergence(t *testing.T) {
 			t.Fatal("the negative position applied")
 		}
 	}
-	s := NewStore(symbols.URIToPath)
+	s := NewStore()
 	s.Open(uri, 1, "<?php\n", false)
 	diverge(s)
 	s.Open(uri, 1, "<?php\n", false)
@@ -144,20 +142,14 @@ func TestStoreOnlyAReopenOrTheFullTextEndsADivergence(t *testing.T) {
 	}
 }
 
-func TestStoreFindsAnOpenDocumentByPathAndKnowsWhetherItIsSaved(t *testing.T) {
-	s := NewStore(symbols.URIToPath)
+func TestStoreKnowsWhetherAnOpenDocumentIsSaved(t *testing.T) {
+	s := NewStore()
 	s.Open("file:///srv/my%20app/a.php", 1, "<?php\n", false)
-	s.Open("file:///srv/my app/a.php", 1, "<?php\n", false)
-	if uri, open := s.URIAt("/srv/my app/a.php"); !open || uri != "file:///srv/my app/a.php" {
-		t.Errorf("the path finds the URI opened last: %q, %v", uri, open)
-	}
 	if s.Close("file:///srv/my%20app/a.php") {
 		t.Error("a document opened with its disk text closes saved")
 	}
-	if uri, open := s.URIAt("/srv/my app/a.php"); !open || uri != "file:///srv/my app/a.php" {
-		t.Errorf("closing one URI of a path keeps the other open under it: %q, %v", uri, open)
-	}
 
+	s.Open("file:///srv/my app/a.php", 1, "<?php\n", false)
 	if _, err := s.Change("file:///srv/my app/a.php", 2, UTF16, []Change{{Text: "<?php\n$a;\n"}}); err != nil {
 		t.Fatal(err)
 	}
@@ -170,8 +162,8 @@ func TestStoreFindsAnOpenDocumentByPathAndKnowsWhetherItIsSaved(t *testing.T) {
 	if !s.Close("file:///srv/my app/a.php") {
 		t.Error("an edit after the save leaves the document unsaved")
 	}
-	if _, open := s.URIAt("/srv/my app/a.php"); open {
-		t.Error("closing the last URI of a path frees the path")
+	if _, open := s.Get("file:///srv/my app/a.php"); open {
+		t.Error("a closed document is still open")
 	}
 
 	s.Open("file:///b.php", 1, "<?php\n", true)
@@ -186,7 +178,7 @@ func TestStoreFindsAnOpenDocumentByPathAndKnowsWhetherItIsSaved(t *testing.T) {
 
 func TestStoreEditsTheEditorsTextAndGivesTheCoreItsLines(t *testing.T) {
 	const uri = "file:///a.php"
-	s := NewStore(symbols.URIToPath)
+	s := NewStore()
 	if doc := s.Open(uri, 1, "a\rb", false); doc.Text != "a\nb" {
 		t.Fatalf("opened with lone CRs, the text is %q", doc.Text)
 	}

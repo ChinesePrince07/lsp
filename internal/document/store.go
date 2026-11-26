@@ -40,27 +40,18 @@ var ErrNotOpen = errors.New("the document is not open")
 type Store struct {
 	mu       sync.RWMutex
 	docs     map[string]Snapshot
-	files    map[string]openFile
-	uris     map[string]string
+	unsaved  map[string]bool
 	revision uint64
-	pathOf   func(uri string) string
 }
 
-type openFile struct {
-	path    string
-	unsaved bool
-}
-
-func NewStore(pathOf func(uri string) string) *Store {
-	return &Store{docs: make(map[string]Snapshot), files: make(map[string]openFile), uris: make(map[string]string), pathOf: pathOf}
+func NewStore() *Store {
+	return &Store{docs: make(map[string]Snapshot), unsaved: make(map[string]bool)}
 }
 
 func (s *Store) Open(uri string, version int, text string, unsaved bool) Snapshot {
-	path := s.pathOf(uri)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.files[uri] = openFile{path: path, unsaved: unsaved}
-	s.uris[path] = uri
+	s.unsaved[uri] = unsaved
 	return s.putLocked(newSnapshot(uri, version, text))
 }
 
@@ -80,9 +71,7 @@ func (s *Store) Change(uri string, version int, enc Encoding, changes []Change) 
 		s.putLocked(current)
 		return Snapshot{}, fmt.Errorf("change to %s, version %d: %w", uri, version, err)
 	}
-	file := s.files[uri]
-	file.unsaved = true
-	s.files[uri] = file
+	s.unsaved[uri] = true
 	return s.putLocked(newSnapshot(uri, version, text)), nil
 }
 
@@ -125,32 +114,20 @@ func (s *Store) Current(doc Snapshot) bool {
 }
 
 func (s *Store) markSavedLocked(uri string) bool {
-	file, open := s.files[uri]
-	if !open {
+	if _, open := s.unsaved[uri]; !open {
 		return false
 	}
-	file.unsaved = false
-	s.files[uri] = file
+	s.unsaved[uri] = false
 	return true
 }
 
 func (s *Store) Close(uri string) (unsaved bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	file := s.files[uri]
-	if s.uris[file.path] == uri {
-		delete(s.uris, file.path)
-	}
-	delete(s.files, uri)
+	unsaved = s.unsaved[uri]
+	delete(s.unsaved, uri)
 	delete(s.docs, uri)
-	return file.unsaved
-}
-
-func (s *Store) URIAt(path string) (string, bool) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	uri, open := s.uris[path]
-	return uri, open
+	return unsaved
 }
 
 func (s *Store) Get(uri string) (Snapshot, bool) {
