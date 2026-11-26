@@ -21,6 +21,11 @@ const (
 	configRepository = `Illuminate\Config\Repository`
 )
 
+type Abstract struct {
+	Name  string
+	Class bool
+}
+
 func NewEngine(index *symbols.Index, ca *ContainerAnalyzer) *resolve.Engine {
 	e := resolve.NewEngine(index)
 	if ca != nil {
@@ -30,42 +35,41 @@ func NewEngine(index *symbols.Index, ca *ContainerAnalyzer) *resolve.Engine {
 }
 
 func (ca *ContainerAnalyzer) CallType(r *resolve.Resolver, src string, file *parser.FileNode, call ast.Expr) (resolve.ResolvedType, bool) {
-	var args *ast.ArgList
-	switch n := call.(type) {
-	case *ast.Call:
-		name := ast.FunctionName(src, n)
-		if name == configHelper {
-			return ca.configType(n.Args)
-		}
-		if !slices.Contains(ResolvingFunctions, name) {
-			return resolve.ResolvedType{}, false
-		}
-		args = n.Args
-	case *ast.MethodCall:
-		if !slices.Contains(ResolvingMethods, ast.MethodName(src, n)) {
-			return resolve.ResolvedType{}, false
-		}
-		args = n.Args
-	default:
+	if c, ok := call.(*ast.Call); ok && ast.FunctionName(src, c) == configHelper {
+		return ca.configType(c.Args)
+	}
+	args := ResolvingArgs(src, call)
+	if args == nil || len(args.Args) == 0 {
 		return resolve.ResolvedType{}, false
 	}
-	if len(args.Args) == 0 {
-		return resolve.ResolvedType{}, false
-	}
-	abstract, ok := abstractOf(r, src, file, args.Args[0].Value)
+	abstract, ok := AbstractOf(r, src, file, args.Args[0].Value)
 	if !ok {
 		return resolve.ResolvedType{}, false
 	}
-	if binding := ca.ResolveDependency(abstract); binding != nil {
+	if binding := ca.ResolveDependency(abstract.Name); binding != nil {
 		if binding.Concrete == binding.Abstract && !ca.isClass(binding.Concrete) {
 			return resolve.ResolvedType{}, true
 		}
 		return resolve.ResolvedType{FQN: binding.Concrete}, true
 	}
-	if ca.isClass(abstract) {
-		return resolve.ResolvedType{FQN: abstract}, true
+	if ca.isClass(abstract.Name) {
+		return resolve.ResolvedType{FQN: abstract.Name}, true
 	}
 	return resolve.ResolvedType{}, false
+}
+
+func ResolvingArgs(src string, call ast.Expr) *ast.ArgList {
+	switch n := call.(type) {
+	case *ast.Call:
+		if slices.Contains(ResolvingFunctions, ast.FunctionName(src, n)) {
+			return n.Args
+		}
+	case *ast.MethodCall:
+		if slices.Contains(ResolvingMethods, ast.MethodName(src, n)) {
+			return n.Args
+		}
+	}
+	return nil
 }
 
 func (ca *ContainerAnalyzer) isClass(name string) bool {
@@ -83,17 +87,17 @@ func (ca *ContainerAnalyzer) configType(args *ast.ArgList) (resolve.ResolvedType
 	return resolve.ResolvedType{FQN: configRepository}, true
 }
 
-func abstractOf(r *resolve.Resolver, src string, file *parser.FileNode, e ast.Expr) (string, bool) {
+func AbstractOf(r *resolve.Resolver, src string, file *parser.FileNode, e ast.Expr) (Abstract, bool) {
 	if value, ok := ast.StringValue(e, src); ok {
-		return value, value != ""
+		return Abstract{Name: value}, value != ""
 	}
 	fetch, ok := e.(*ast.ClassConstFetch)
 	if !ok || !strings.EqualFold(fetch.Name.Bounds().Text(src), "class") {
-		return "", false
+		return Abstract{}, false
 	}
 	class, ok := fetch.Class.(*ast.ConstFetch)
 	if !ok {
-		return "", false
+		return Abstract{}, false
 	}
-	return r.ResolveClassNameLoose(class.Bounds().Text(src), file), true
+	return Abstract{Name: r.ResolveClassNameLoose(class.Bounds().Text(src), file), Class: true}, true
 }
