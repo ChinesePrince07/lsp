@@ -4,14 +4,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	phpparser "github.com/Tusk-PHP/lsp/internal/php/parser"
-	"github.com/Tusk-PHP/lsp/internal/php/token"
 )
 
 func TestRouteIndexScanWorkspaceFindsNamedRoutes(t *testing.T) {
 	root := filepath.Join("..", "..", "..", "testdata", "laravel")
-	idx := NewRouteIndex(root, func() phpparser.GrammarRange { return phpparser.OnlyGrammar(token.Latest) })
+	idx := NewRouteIndex(root, latestGrammar)
 
 	if err := idx.ScanWorkspace(); err != nil {
 		t.Fatalf("ScanWorkspace() error = %v", err)
@@ -45,7 +42,7 @@ func TestRouteIndexScanWorkspaceFindsNamedRoutes(t *testing.T) {
 }
 
 func TestRouteIndexReplacesEntriesOnReindex(t *testing.T) {
-	idx := NewRouteIndex("/tmp/project", func() phpparser.GrammarRange { return phpparser.OnlyGrammar(token.Latest) })
+	idx := NewRouteIndex("/tmp/project", latestGrammar)
 	uri := "file:///tmp/project/routes/web.php"
 
 	idx.IndexFile(uri, "<?php\nRoute::get('/')->name('home');\n")
@@ -106,7 +103,7 @@ func TestFindRouteNameReference(t *testing.T) {
 }
 
 func TestRouteIndexCapturesControllerMetadata(t *testing.T) {
-	idx := NewRouteIndex("/tmp/project", func() phpparser.GrammarRange { return phpparser.OnlyGrammar(token.Latest) })
+	idx := NewRouteIndex("/tmp/project", latestGrammar)
 	uri := "file:///tmp/project/routes/web.php"
 	source := `<?php
 
@@ -181,7 +178,7 @@ Route::view('/v')->name('v');
 Route::get('/z'
 `
 	routes := map[string]RouteName{}
-	for _, r := range parseRouteDefinitions("file:///tmp/project/routes/web.php", source, phpparser.OnlyGrammar(token.Latest)) {
+	for _, r := range parseRouteDefinitions("file:///tmp/project/routes/web.php", source, latestGrammar("")) {
 		routes[r.Name] = r
 	}
 	for name, want := range map[string][2]string{
@@ -237,7 +234,7 @@ Route::delete('/delete', [ContactController::class, 'delete'])->name('delete');
 Route::options('/options', [ContactController::class, 'options'])->name('options');
 `
 	routes := map[string]RouteName{}
-	for _, r := range parseRouteDefinitions("file:///tmp/project/routes/web.php", source, phpparser.OnlyGrammar(token.Latest)) {
+	for _, r := range parseRouteDefinitions("file:///tmp/project/routes/web.php", source, latestGrammar("")) {
 		routes[r.Name] = r
 	}
 	const controller = `App\Http\Controllers\ContactController`
@@ -261,5 +258,28 @@ Route::options('/options', [ContactController::class, 'options'])->name('options
 		if r.Path != want[0] || r.TargetKind != want[1] || r.Target != want[2] {
 			t.Errorf("route %q: path %q target %s %q, want path %q target %s %q", name, r.Path, r.TargetKind, r.Target, want[0], want[1], want[2])
 		}
+	}
+}
+
+func TestRouteIndexReadsAFileWithTheIndexsGrammar(t *testing.T) {
+	uri := "file:///tmp/project/routes/web.php"
+	source := `<?php
+namespace App\Http\Controllers;
+
+use Illuminate\Support\Facades\Route;
+#[Pinned] function pinned() {} use App\Http\Controllers\Admin\UserController;
+
+Route::get('/users', [UserController::class, 'index'])->name('users');
+`
+	idx := pinnedToPHP74(t, uri, source)
+	routes := NewRouteIndex("/tmp/project", idx.GrammarOf)
+	routes.IndexFile(uri, source)
+
+	users := routes.Find("users")
+	if users == nil {
+		t.Fatal("expected users route")
+	}
+	if users.HandlerFQN != `App\Http\Controllers\UserController` {
+		t.Errorf("users is handled by %q, want the class PHP 7.4 reads, where the import is a comment", users.HandlerFQN)
 	}
 }
