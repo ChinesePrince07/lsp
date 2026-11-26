@@ -13,6 +13,7 @@ type builtinConstant struct {
 	Extension string
 	Since     string
 	PECL      bool
+	Warnable  bool
 }
 
 func (c builtinConstant) availability() BuiltinAvailability {
@@ -28,6 +29,15 @@ func (c builtinConstant) availability() BuiltinAvailability {
 
 func (c builtinConstant) symbol() *Symbol {
 	return &Symbol{Name: shortName(c.Name), FQN: c.Name, Kind: KindConstant, Source: SourceBuiltin, URI: builtinRegistryURI, Type: c.Type, Value: c.Value}
+}
+
+func lookupWarnableConstant(name string) (BuiltinAvailability, bool) {
+	for _, c := range builtinConstantNamed(name) {
+		if c.Warnable {
+			return c.availability(), true
+		}
+	}
+	return BuiltinAvailability{}, false
 }
 
 var builtinConstantIndex = func() map[string]int {

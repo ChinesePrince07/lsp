@@ -32,6 +32,50 @@ function platformConstants(): array
 }
 
 /**
+ * Extensions bundled with PHP that wrap no outside library, so the constants
+ * they define depend on the PHP version alone. In every official image from
+ * 7.4 to 8.6 each of their constants, once added, stays, and the additions
+ * match PHP's changelogs (PATHINFO_ALL 8.0, MHASH_XXH3 8.1,
+ * DATE_ISO8601_EXPANDED 8.2, PHP_SBINDIR 8.4, ...). Extensions around a
+ * library (curl, openssl, sodium, libxml, posix, sockets, ...) gain constants
+ * with the library's version or the platform, which the images also changed.
+ * The tokenizer is left out too: nikic/php-parser, in most projects' vendor,
+ * defines the newer T_* constants at runtime with define() in a loop the index
+ * can't read, then uses them unguarded.
+ */
+function versionOnlyExtensions(): array
+{
+    return ['core', 'standard', 'date', 'json', 'pcre', 'spl', 'hash', 'filter', 'random', 'reflection', 'session'];
+}
+
+/**
+ * Constants of those extensions defined only when the C library or the build
+ * provides them: the nl_langinfo() and localeconv() items, which first appear
+ * in the 8.2 images (built on a newer C library) although PHP knew them long
+ * before, and PHP_BUILD_PROVIDER, set only when the build names a provider.
+ */
+function platformConditionalConstants(): array
+{
+    return [
+        'CURRENCY_SYMBOL', 'DECIMAL_POINT', 'ERA_YEAR', 'FRAC_DIGITS', 'GROUPING', 'INT_CURR_SYMBOL',
+        'INT_FRAC_DIGITS', 'MON_DECIMAL_POINT', 'MON_GROUPING', 'MON_THOUSANDS_SEP', 'NEGATIVE_SIGN',
+        'NOSTR', 'N_CS_PRECEDES', 'N_SEP_BY_SPACE', 'N_SIGN_POSN', 'POSITIVE_SIGN', 'P_CS_PRECEDES',
+        'P_SEP_BY_SPACE', 'P_SIGN_POSN', 'THOUSANDS_SEP', 'YESSTR', 'PHP_BUILD_PROVIDER',
+    ];
+}
+
+/**
+ * Whether builtin-unavailable may report the constant on an older PHP: its
+ * presence depends on the PHP version alone.
+ */
+function isVersionOnly(string $name, string $extension): bool
+{
+    return in_array($extension, versionOnlyExtensions(), true)
+        && !in_array($name, platformConditionalConstants(), true)
+        && !in_array($name, platformConstants(), true);
+}
+
+/**
  * Whether name's value depends on the build rather than on the PHP version: a
  * platform constant, or a version of PHP or of a library it was built with.
  */
@@ -102,13 +146,14 @@ function generateGoConstants(array $dumps, array $platforms): string
         }
         $since = sinceVersion($name, $occurrences, $dumps, $baseline);
         $lines[] = sprintf(
-            "	{Name: %s, Type: %s, Value: %s, Extension: %s%s%s},",
+            "	{Name: %s, Type: %s, Value: %s, Extension: %s%s%s%s},",
             renderGoString($name),
             renderGoString($type),
             renderGoValue($value),
             renderGoString($extension),
             $since === '' ? '' : ', Since: ' . renderGoString($since),
-            isset($peclExtensions[$extension]) ? ', PECL: true' : ''
+            isset($peclExtensions[$extension]) ? ', PECL: true' : '',
+            isVersionOnly($name, $extension) ? ', Warnable: true' : ''
         );
     }
 
