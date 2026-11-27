@@ -48,6 +48,9 @@ func TestOperatorsAreTypedFromTheirOperands(t *testing.T) {
 		"$o instanceof App\\Money": "bool",
 		"$o <=> $mix":              "int",
 		"$o . $mix":                "string",
+		"@$o":                      `App\Money`,
+		"@$i + 1":                  "int",
+		"@$missing":                "",
 		"(int) $o + 1.5":           "float",
 	} {
 		if got := r.ExpressionType(expr, ctx).FullString(); got != want {
@@ -69,6 +72,10 @@ function f(array $items, $y, float $rate) {
     echo $scaled; // float product
     $unknown = $y + 1;
     echo $unknown; // unknown operand
+    $direct = file_get_contents('/tmp/x');
+    echo $direct; // call
+    $contents = @file_get_contents('/tmp/x');
+    echo $contents; // silenced call
 }
 `
 	idx := symbols.NewIndex()
@@ -77,12 +84,14 @@ function f(array $items, $y, float $rate) {
 	r := NewResolver(idx)
 	file := parser.ParseFile(src, token.Latest)
 	lines := SplitLines(src)
-	for _, c := range []struct{ v, marker, want string }{
-		{"$p", "sum with a call", "int"},
-		{"$q", "comparison", "bool"},
-		{"$ratio", "division", "int|float"},
-		{"$scaled", "float product", "float"},
-		{"$unknown", "unknown operand", ""},
+	for _, c := range []struct{ v, marker, want, plain string }{
+		{"$p", "sum with a call", "int", ""},
+		{"$q", "comparison", "bool", ""},
+		{"$ratio", "division", "int|float", ""},
+		{"$scaled", "float product", "float", ""},
+		{"$unknown", "unknown operand", "", ""},
+		{"$direct", "call", "string|false", "string|bool"},
+		{"$contents", "silenced call", "string|false", "string|bool"},
 	} {
 		line := -1
 		for i, l := range lines {
@@ -97,8 +106,12 @@ function f(array $items, $y, float $rate) {
 		if got := r.ResolveVariableTypeTyped(c.v, lines, pos, file).FullString(); got != c.want {
 			t.Errorf("typed %s (%s) = %q, want %q", c.v, c.marker, got, c.want)
 		}
-		if got := r.ResolveVariableType(c.v, lines, pos, file); got != c.want {
-			t.Errorf("plain %s (%s) = %q, want %q", c.v, c.marker, got, c.want)
+		plain := c.plain
+		if plain == "" {
+			plain = c.want
+		}
+		if got := r.ResolveVariableType(c.v, lines, pos, file); got != plain {
+			t.Errorf("plain %s (%s) = %q, want %q", c.v, c.marker, got, plain)
 		}
 	}
 }
