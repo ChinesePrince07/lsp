@@ -136,13 +136,19 @@ func (s *Server) handleDidSave(msg *jsonRPCMessage) {
 	} else {
 		s.docs.MarkSaved(uri)
 	}
+	if s.workspace != nil {
+		s.goSafe("container.Update", func() {
+			if err := s.workspace.Container.Update(symbols.URIToPath(uri)); err != nil {
+				s.logger.Printf("container: %v", err)
+			}
+		})
+	}
 	if !isPHPDocument(uri) {
 		return
 	}
 	if affectsComponents(s.rootPath, uri) {
 		s.session.Components().Invalidate()
 	}
-	s.goSafe("container.Analyze", s.container.Analyze)
 	if s.config().DiagnosticsEnabled {
 		s.goSafe("diagnostics.RunTools", func() {
 			// PHPStan and Pint run on .php files only: Pint would reformat a
