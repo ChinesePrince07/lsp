@@ -45,10 +45,10 @@ func checkUnusedPrivateMembers(cls parser.ClassNode, fileTokens func() []parser.
 			return nil
 		}
 		for _, src := range traits {
-			uses.collect(parser.Tokenize(src), declarationsAreUses)
+			uses.collect(parser.Tokenize(src), declarationsAreUses, cls.Name, cls.FullName)
 		}
 	}
-	uses.collect(classTokens(fileTokens(), declarationStartLine(cls), cls.EndLine), declarationsAreNotUses)
+	uses.collect(classTokens(fileTokens(), declarationStartLine(cls), cls.EndLine), declarationsAreNotUses, cls.Name, cls.FullName)
 	findings := checkUnusedPrivateMethods(cls, uses, lines)
 	findings = append(findings, checkUnusedPrivateProperties(cls, uses, lines)...)
 	return append(findings, checkUnusedPrivateConstants(cls, uses, lines)...)
