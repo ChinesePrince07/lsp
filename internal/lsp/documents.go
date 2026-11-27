@@ -144,11 +144,10 @@ func (s *Server) handleDidSave(msg *jsonRPCMessage) {
 	s.goSafe("container.Analyze", s.container.Analyze)
 	if s.config().DiagnosticsEnabled {
 		s.goSafe("diagnostics.RunTools", func() {
-			filePath := symbols.URIToPath(uri)
 			// PHPStan and Pint run on .php files only: Pint would reformat a
 			// template, and PHPStan doesn't analyse .phtml unless configured to.
-			if !workspace.IsTemplate(uri) {
-				s.analysis.RunTools(uri, filePath)
+			if !workspace.IsTemplate(uri) && !s.analysis.RunTools(uri, symbols.URIToPath(uri)) {
+				return
 			}
 			doc, open := s.docs.Get(uri)
 			if !open {

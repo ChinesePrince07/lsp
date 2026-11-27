@@ -114,7 +114,9 @@ func TestRunToolsDropsFindingsOfToolsTurnedOffDuringTheRun(t *testing.T) {
 	}), "", 0)
 	p.SetConfig(&cfg)
 	armed = true
-	p.RunTools(uri, file)
+	if !p.RunTools(uri, file) {
+		t.Error("a run new tool settings stopped is still the file's latest, so the save goes on")
+	}
 	if !changed {
 		t.Fatal("the failing Pint run logs, which turns the tools off")
 	}
