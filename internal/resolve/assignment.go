@@ -6,7 +6,6 @@ import (
 
 	"github.com/Tusk-PHP/lsp/internal/parser"
 	"github.com/Tusk-PHP/lsp/internal/php/ast"
-	"github.com/Tusk-PHP/lsp/internal/php/token"
 	"github.com/Tusk-PHP/lsp/internal/textpos"
 )
 
@@ -37,7 +36,7 @@ func (r *Resolver) assignedType(varName string, t *syntaxTree, a assignment, lin
 		if gen := r.enclosingReturnType(lines, pos, file); gen.FQN == "Generator" && len(gen.Params) >= 3 {
 			return gen.Params[2], true
 		}
-	case *ast.Binary, *ast.Unary, *ast.InstanceOf, *ast.Ternary:
+	case *ast.Binary, *ast.Unary, *ast.Postfix, *ast.InstanceOf, *ast.Ternary:
 		rt := r.typeOf(t, n, nil, ctx)
 		return rt, !rt.IsEmpty()
 	case *ast.ClassConstFetch:
@@ -150,9 +149,11 @@ func (r *Resolver) assignedPlainType(t *syntaxTree, v assignedValue) (string, bo
 	if typ := parser.LiteralValueType(v.expr, t.src); typ != "" {
 		return typ, true
 	}
-	_, ternary := v.expr.(*ast.Ternary)
-	coalesce, _ := v.expr.(*ast.Binary)
-	return "", v.called || ternary || coalesce != nil && coalesce.Op == token.Coalesce || r.ChainResolver != nil && isMemberChain(v.expr)
+	switch v.expr.(type) {
+	case *ast.Binary, *ast.Unary, *ast.Postfix, *ast.InstanceOf, *ast.Ternary:
+		return "", true
+	}
+	return "", v.called || r.ChainResolver != nil && isMemberChain(v.expr)
 }
 
 func variableOffsets(t *syntaxTree, e *ast.ArrayDimFetch) (origin string, dims []string, ok bool) {
