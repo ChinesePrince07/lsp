@@ -207,21 +207,6 @@ func addVirtualMembers(uri string, parent *Symbol, resolve func(string) string) 
 		if method.Name == "" {
 			continue
 		}
-		ms := &Symbol{
-			Name:       method.Name,
-			FQN:        fqn + "::" + method.Name,
-			Kind:       KindMethod,
-			URI:        uri,
-			Visibility: "public",
-			ReturnType: resolve(method.ReturnType),
-			ParentFQN:  fqn,
-			IsVirtual:  true,
-			IsStatic:   method.IsStatic,
-			DocComment: method.Description,
-		}
-		if method.Params != "" {
-			ms.Params = parseDocMethodParams(method.Params, resolve)
-		}
-		parent.Children = append(parent.Children, ms)
+		parent.Children = append(parent.Children, docMethodSymbol(fqn, uri, method, resolve))
 	}
 }
