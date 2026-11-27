@@ -148,29 +148,17 @@ func TestGetCodeActionsInlineVariableRejectsArrowFunctionBody(t *testing.T) {
 
 func inlinedSource(t *testing.T, source string, pos protocol.Position) string {
 	t.Helper()
-	a, _ := setupRenameAnalyzer(map[string]string{"file:///test.php": source})
-	actions := a.GetCodeActions("file:///test.php", source, protocol.CodeActionParams{
-		TextDocument: protocol.TextDocumentIdentifier{URI: "file:///test.php"},
-		Range:        protocol.Range{Start: pos, End: pos},
-		Context:      protocol.CodeActionContext{Only: []protocol.CodeActionKind{"refactor.inline"}},
-	})
-	for _, action := range actions {
-		if action.Kind != "refactor.inline" || action.Edit == nil {
-			continue
+	result := source
+	for _, edit := range inlineVariableEdits(t, source, pos) {
+		toks := newCodeTokens(result, nil)
+		start, okStart := toks.offset(edit.Range.Start)
+		end, okEnd := toks.offset(edit.Range.End)
+		if !okStart || !okEnd {
+			t.Fatalf("edit %+v is outside the source", edit)
 		}
-		result := source
-		for _, edit := range action.Edit.Changes["file:///test.php"] {
-			start, okStart := positionToOffset(result, edit.Range.Start)
-			end, okEnd := positionToOffset(result, edit.Range.End)
-			if !okStart || !okEnd {
-				t.Fatalf("edit %+v is outside the source", edit)
-			}
-			result = result[:start] + edit.NewText + result[end:]
-		}
-		return result
+		result = result[:start] + edit.NewText + result[end:]
 	}
-	t.Fatal("expected a refactor.inline code action")
-	return ""
+	return result
 }
 
 func dynamicScopeSource(statement string) string {
@@ -271,4 +259,90 @@ func TestGetCodeActionsInlineVariableKeepsTheCloseTag(t *testing.T) {
 func TestGetCodeActionsInlineVariableRejectsAnEchoedAssignment(t *testing.T) {
 	source := "<?php\nfunction run() {\n    ?><?= $title = 'Home' ?>\n<h1><?= $title ?></h1>\n<?php\n}\n"
 	assertNoInlineVariableAction(t, source, protocol.Position{Line: 3, Character: 10})
+}
+
+func TestGetCodeActionsInlineVariableRejectsIncrementAndCoalesceAssignment(t *testing.T) {
+	for name, use := range map[string]string{
+		"post-increment": "$label++;",
+		"pre-decrement":  "--$label;",
+		"coalesce":       "$label ??= 'x';",
+	} {
+		t.Run(name, func(t *testing.T) {
+			source := "<?php\nfunction run($name) {\n    $label = $name;\n    " + use + "\n    return $label;\n}\n"
+			assertNoInlineVariableAction(t, source, protocol.Position{Line: 4, Character: 12})
+		})
+	}
+}
+
+func TestGetCodeActionsInlineVariableRejectsUnsafeExpressions(t *testing.T) {
+	for name, expr := range map[string]string{
+		"increment":    "$name++",
+		"shell":        "`ls`",
+		"variable var": "$$name",
+		"isset":        "isset($name)",
+		"method":       "$name->trim()",
+		"keyword":      "print $name",
+	} {
+		t.Run(name, func(t *testing.T) {
+			source := "<?php\nfunction run($name) {\n    $label = " + expr + ";\n    return $label;\n}\n"
+			assertNoInlineVariableAction(t, source, protocol.Position{Line: 3, Character: 12})
+		})
+	}
+}
+
+func TestGetCodeActionsInlineVariableKeepsAtomicExpressionsBare(t *testing.T) {
+	for expr, want := range map[string]string{
+		`"hi {$name}"`:  `"hi {$name}"`,
+		"0x1F":          "0x1F",
+		"($name . '!')": "($name . '!')",
+		"$name == 1":    "($name == 1)",
+		"null":          "(null)",
+	} {
+		t.Run(expr, func(t *testing.T) {
+			source := "<?php\nfunction run($name) {\n    $label = " + expr + ";\n    return $label;\n}\n"
+			edits := inlineVariableEdits(t, source, protocol.Position{Line: 3, Character: 12})
+			if len(edits) != 2 || edits[0].NewText != want {
+				t.Fatalf("edits = %+v, want the use replaced by %q", edits, want)
+			}
+		})
+	}
+}
+
+func TestGetCodeActionsInlineVariableRejectsUseInsideAString(t *testing.T) {
+	source := "<?php\nfunction run($name) {\n    $label = $name;\n    return \"$label!\";\n}\n"
+	assertNoInlineVariableAction(t, source, protocol.Position{Line: 2, Character: 6})
+}
+
+func TestGetCodeActionsInlineVariableDeletesAMultiLineAssignment(t *testing.T) {
+	source := "<?php\nfunction run($name) {\n    $label = $name\n        . '!';\n    return $label;\n}\n"
+	edits := inlineVariableEdits(t, source, protocol.Position{Line: 4, Character: 12})
+	want := protocol.Range{Start: protocol.Position{Line: 2}, End: protocol.Position{Line: 3, Character: 14}}
+	if len(edits) != 2 || edits[1].NewText != "" || edits[1].Range != want {
+		t.Fatalf("edits = %+v, want the assignment deleted over %v", edits, want)
+	}
+}
+
+func TestGetCodeActionsInlineVariableAfterMultibyteText(t *testing.T) {
+	source := "<?php\nfunction run($name) {\n    $label = 'é' . $name;\n    return $label;\n}\n"
+	edits := inlineVariableEdits(t, source, protocol.Position{Line: 3, Character: 12})
+	if len(edits) != 2 || edits[0].NewText != "('é' . $name)" {
+		t.Fatalf("edits = %+v, want the use replaced by ('é' . $name)", edits)
+	}
+}
+
+func inlineVariableEdits(t *testing.T, source string, pos protocol.Position) []protocol.TextEdit {
+	t.Helper()
+	a, _ := setupRenameAnalyzer(map[string]string{"file:///test.php": source})
+	actions := a.GetCodeActions("file:///test.php", source, protocol.CodeActionParams{
+		TextDocument: protocol.TextDocumentIdentifier{URI: "file:///test.php"},
+		Range:        protocol.Range{Start: pos, End: pos},
+		Context:      protocol.CodeActionContext{Only: []protocol.CodeActionKind{"refactor.inline"}},
+	})
+	for _, action := range actions {
+		if action.Kind == "refactor.inline" {
+			return action.Edit.Changes["file:///test.php"]
+		}
+	}
+	t.Fatal("expected refactor.inline code action")
+	return nil
 }

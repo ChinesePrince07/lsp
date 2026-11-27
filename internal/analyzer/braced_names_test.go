@@ -38,8 +38,9 @@ func TestRenameVariableRenamesBracedNamesInStrings(t *testing.T) {
 			})
 			got := source
 			for _, e := range edits {
-				start, okStart := positionToOffset(got, e.Range.Start)
-				end, okEnd := positionToOffset(got, e.Range.End)
+				toks := newCodeTokens(got, nil)
+				start, okStart := toks.offset(e.Range.Start)
+				end, okEnd := toks.offset(e.Range.End)
 				if !okStart || !okEnd {
 					t.Fatalf("edit %+v is outside the source", e)
 				}
