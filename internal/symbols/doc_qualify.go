@@ -26,16 +26,21 @@ func qualifyDocTypes(doc string, uses []parser.UseNode) string {
 	}
 	var b strings.Builder
 	last := 0
-	forEachDocType(doc, func(value string) bool { return namesImport(value, uses) }, func(ts int, typeStr string) {
-		forEachImportedName(typeStr, uses, func(start, end int, fqn string) {
-			if b.Len() == 0 {
-				b.Grow(len(doc) + 64)
-			}
-			b.WriteString(doc[last : ts+start])
-			b.WriteByte('\\')
-			b.WriteString(fqn)
-			last = ts + end
-		})
+	forEachDocClassName(doc, func(value string) bool { return namesImport(value, uses) }, func(start, end int, name string) {
+		if name[0] == '\\' || start < last {
+			return
+		}
+		fqn, ok := importedName(name, uses)
+		if !ok {
+			return
+		}
+		if b.Len() == 0 {
+			b.Grow(len(doc) + 64)
+		}
+		b.WriteString(doc[last:start])
+		b.WriteByte('\\')
+		b.WriteString(fqn)
+		last = end
 	})
 	if last == 0 {
 		return doc
@@ -50,43 +55,21 @@ func qualifyDocTypes(doc string, uses []parser.UseNode) string {
 // names; template parameters and type keywords are, since only the file's
 // imports can tell them apart.
 func ForEachDocClassName(doc string, fn func(start, end int, name string)) {
-	forEachDocType(doc, nil, func(ts int, typeStr string) {
-		forEachClassName(typeStr, func(start, end int) {
-			fn(ts+start, ts+end, typeStr[start:end])
-		})
-	})
+	forEachDocClassName(doc, nil, fn)
 }
 
-// forEachDocType calls fn with each type a PHPDoc comment's tags give and
-// where it starts in doc, skipping the tags whose value keep, when set, turns
-// down.
-func forEachDocType(doc string, keep func(value string) bool, fn func(ts int, typeStr string)) {
-	i := 0
-	for {
-		k := strings.IndexByte(doc[i:], '@')
-		if k < 0 {
-			return
-		}
-		at := i + k
-		j := at + 1
-		for j < len(doc) && (isDocNameByte(doc[j]) || doc[j] == '-') {
-			j++
-		}
-		i = j
-		lineEnd := strings.IndexByte(doc[j:], '\n')
-		if lineEnd < 0 {
-			lineEnd = len(doc)
-		} else {
-			lineEnd += j
-		}
-		value := doc[j:lineEnd]
-		if keep != nil && !keep(value) {
+// forEachDocClassName is ForEachDocClassName, skipping the tags whose value
+// keep, when set, turns down.
+func forEachDocClassName(doc string, keep func(value string) bool, fn func(start, end int, name string)) {
+	for tag := range parser.DocTags(doc) {
+		if keep != nil && !keep(tag.Value) {
 			continue
 		}
-		parser.ForEachDocTagType(doc[at+1:j], value, func(start int, typ string) {
-			ts := j + start
-			fn(ts, typ)
-			i = max(i, ts+len(typ))
+		parser.ForEachDocTagType(tag.Name, tag.Value, func(ts int, typ string) {
+			forEachClassName(typ, func(start, end int) {
+				at := tag.Offset(ts + start)
+				fn(at, at+end-start, typ[start:end])
+			})
 		})
 	}
 }
