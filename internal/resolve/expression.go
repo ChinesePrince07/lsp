@@ -512,10 +512,7 @@ func (r *Resolver) NewExpressionType(className, args string, ctx ExprContext) Re
 		return ResolvedType{FQN: fqn}
 	}
 	params := r.paramPatterns(ctor, parser.ParseDocBlock(ctor.DocComment))
-	names := templateNames(tmpls, ctor.Templates)
-	bound := r.bindCallTemplates(params, r.CallSiteFor(args, ctx), names, nil, ctor.ParentFQN, ctx.File)
-	r.settleBindings(bound, tmpls, fqn, ctx.File)
-	r.settleBindings(bound, ctor.Templates, ctor.ParentFQN, ctx.File)
+	bound := r.bindCallTemplates(params, r.CallSiteFor(args, ctx), nil, ctor.ParentFQN, ctx.File, templateGroup{tmpls, fqn}, templateGroup{ctor.Templates, ctor.ParentFQN})
 	if len(bound) == 0 {
 		// A constructor without types for its templates, given an array: its
 		// keys and values are the class's arguments, in order.
