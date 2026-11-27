@@ -110,17 +110,19 @@ func NewDocument(uri, source string, grammars phpparser.GrammarRange) *Document 
 // keeps of it when source is the text idx last indexed for uri, and parsed as
 // NewDocument does otherwise. Every request on an open file reads it here.
 func IndexedDocument(idx *symbols.Index, uri, source string) *Document {
-	tree, file := indexedParse(idx, uri, source)
+	tree, file := IndexedTree(idx, uri, source)
 	return documentOf(uri, source, tree, file)
 }
 
 // IndexedFile is the declarations of IndexedDocument(idx, uri, source).
 func IndexedFile(idx *symbols.Index, uri, source string) *parser.FileNode {
-	_, file := indexedParse(idx, uri, source)
+	_, file := IndexedTree(idx, uri, source)
 	return file
 }
 
-func indexedParse(idx *symbols.Index, uri, source string) (*ast.File, *parser.FileNode) {
+// IndexedTree is the syntax tree and declarations of IndexedDocument(idx,
+// uri, source).
+func IndexedTree(idx *symbols.Index, uri, source string) (*ast.File, *parser.FileNode) {
 	if tree, file, ok := idx.IndexedParse(uri, source); ok {
 		return tree, file
 	}
