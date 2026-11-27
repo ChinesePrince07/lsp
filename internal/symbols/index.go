@@ -174,6 +174,7 @@ type Index struct {
 	sortedFQNs           sortedKeys          // FQNs of named class-likes, functions and constants, for prefix search by FQN
 	fileSource           map[string]indexedText
 	diskSources          map[string]diskSource
+	parses               indexedParses
 	textSeed             maphash.Seed
 	ready                atomic.Bool // true once project + vendor indexing has completed at least once
 	generator            atomic.Pointer[classGeneratorHolder]
@@ -393,7 +394,8 @@ func (idx *Index) IndexFileWithSource(uri string, source string, src SymbolSourc
 	if already {
 		return
 	}
-	file := parser.ParseFileIn(source, grammars)
+	tree := parser.ParseTreeIn(source, grammars)
+	file := parser.FileNodeOf(source, tree)
 	if file == nil {
 		return
 	}
@@ -406,6 +408,9 @@ func (idx *Index) IndexFileWithSource(uri string, source string, src SymbolSourc
 	idx.mu.Lock()
 	defer idx.mu.Unlock()
 	idx.replaceFileLocked(uri, indexed, disk, decls)
+	if src != SourceVendor {
+		idx.parses.put(indexedParse{uri: uri, text: source, tree: tree, file: file})
+	}
 }
 
 func (idx *Index) replaceFileLocked(uri string, indexed indexedText, disk diskSource, decls []*Symbol) {
@@ -667,6 +672,7 @@ func (idx *Index) removeFileSymbols(uri string) {
 	delete(idx.fileSymbols, uri)
 	delete(idx.fileSource, uri)
 	delete(idx.diskSources, uri)
+	idx.parses.remove(uri)
 	delete(idx.generatedURIs, uri)
 }
 

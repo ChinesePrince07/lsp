@@ -1094,7 +1094,7 @@ func (a *Analyzer) GetWorkspaceSymbols(query string) []protocol.SymbolInformatio
 }
 
 func (a *Analyzer) GetSignatureHelp(uri, source string, pos protocol.Position) *protocol.SignatureHelp {
-	doc := sourcectx.NewDocument(uri, source, a.index.GrammarOf(uri))
+	doc := sourcectx.IndexedDocument(a.index, uri, source)
 	call, ok := doc.CallAt(pos)
 	if !ok {
 		return a.closureSignatureHelp(doc, pos)

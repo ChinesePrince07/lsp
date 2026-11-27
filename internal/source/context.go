@@ -9,6 +9,7 @@ import (
 	phpparser "github.com/Tusk-PHP/lsp/internal/php/parser"
 	"github.com/Tusk-PHP/lsp/internal/protocol"
 	"github.com/Tusk-PHP/lsp/internal/resolve"
+	"github.com/Tusk-PHP/lsp/internal/symbols"
 )
 
 type ContextSymbolKind string
@@ -101,9 +102,22 @@ type Document struct {
 }
 
 func NewDocument(uri, source string, grammars phpparser.GrammarRange) *Document {
-	result := parser.New().Parse(source)
 	tree := parser.ParseTreeIn(source, grammars)
-	file := parser.FileNodeOf(source, tree)
+	return documentOf(uri, source, tree, parser.FileNodeOf(source, tree))
+}
+
+// IndexedDocument is the document for source, built from the parse the index
+// made of it when source is the text idx last indexed for uri, and parsed
+// as NewDocument does otherwise.
+func IndexedDocument(idx *symbols.Index, uri, source string) *Document {
+	if tree, file, ok := idx.IndexedParse(uri, source); ok {
+		return documentOf(uri, source, tree, file)
+	}
+	return NewDocument(uri, source, idx.GrammarOf(uri))
+}
+
+func documentOf(uri, source string, tree *ast.File, file *parser.FileNode) *Document {
+	result := parser.New().Parse(source)
 	return &Document{uri: uri, source: source, lines: result.Lines, offsets: ast.NewLines(source), result: result, tree: tree, file: file, views: blockViews{file: file}}
 }
 
