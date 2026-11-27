@@ -1,6 +1,9 @@
 package resolve
 
 import (
+	"strings"
+	"sync"
+
 	"github.com/Tusk-PHP/lsp/internal/parser"
 	"github.com/Tusk-PHP/lsp/internal/php/ast"
 	"github.com/Tusk-PHP/lsp/internal/php/token"
@@ -13,6 +16,8 @@ type syntaxTree struct {
 	grammar token.Version
 	lines   ast.Lines
 	assigns map[uint32]assignment
+
+	firstVarDocEnd func() map[string]uint32
 }
 
 type assignment struct {
@@ -23,8 +28,25 @@ type assignment struct {
 
 func newSyntaxTree(src string, tree *ast.File) *syntaxTree {
 	t := &syntaxTree{root: tree, src: src, grammar: tree.Version, lines: ast.NewLines(src), assigns: make(map[uint32]assignment)}
+	t.firstVarDocEnd = sync.OnceValue(t.namedVarDocs)
 	ast.Walk(tree, t.collect)
 	return t
+}
+
+func (t *syntaxTree) namedVarDocs() map[string]uint32 {
+	ends := make(map[string]uint32)
+	for _, d := range t.root.Docs {
+		text := t.text(d.Comment)
+		if !strings.Contains(text, "var") {
+			continue
+		}
+		for _, v := range parser.ParseDocBlock(text).Vars {
+			if _, seen := ends[v.Name]; v.Name != "" && !seen {
+				ends[v.Name] = d.Comment.End
+			}
+		}
+	}
+	return ends
 }
 
 func (r *Resolver) syntaxTree(lines []string, file *parser.FileNode) *syntaxTree {
