@@ -103,8 +103,8 @@ Options:
                  these builds have needs its extension in the project's profile.
   --dumps=DIR    Directory of JSON dumps that builds wrote themselves, for the
                  modes that read builds the generator can't run.
-  --phpstan=PATH A phpstan-src checkout, whose resources/functionMap*.php
-                 signatures mode reads.
+  --phpstan=TAG  The phpstan-src tag whose resources/functionMap*.php
+                 signatures mode fetches from GitHub, such as 2.3.7.
   -h, --help     Show this help.
 
 TXT;
