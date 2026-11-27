@@ -29,7 +29,8 @@ const (
 	BindingImport       BindingKind = "import"
 	BindingClosureUse   BindingKind = "closure-use"
 	// BindingImplicit is a variable first written by something other than an
-	// assignment: `$a[] = 1`, or an argument the callee may write to.
+	// assignment: `$a[] = 1`, an argument the callee may write to, or a
+	// closure's `use (&$a)`, which creates it.
 	BindingImplicit BindingKind = "implicit"
 )
 
@@ -572,6 +573,9 @@ func parseFunctionLike(t *tokens, start int, parent *Scope, doc *Document, named
 					continue
 				}
 				origin := resolveVariable([]scopeFrame{{scope: parent}}, t.text(i))
+				if prev := t.prev(i - 1); origin == nil && prev > j && isAmpersand(t.kind(prev)) {
+					origin = doc.addBinding(parent, t.text(i), BindingImplicit, t.rng(i), nil)
+				}
 				binding := doc.addBinding(scope, t.text(i), BindingClosureUse, t.rng(i), origin)
 				decls[i] = binding
 			}
