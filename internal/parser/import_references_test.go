@@ -24,6 +24,8 @@ func TestImportReferences(t *testing.T) {
 		{"doc comment", "<?php\nuse A\\Post;\n/** @var array<int, Post>|null */\n", map[string]bool{"Post": true}},
 		{"inline var annotation", "<?php\nuse A\\Post;\n/* @var $p Post */\n", map[string]bool{"Post": true}},
 		{"inline annotation after a newline", "<?php\nuse A\\Post;\n/*\n @var Post $p */\n", map[string]bool{"Post": true}},
+		{"annotation right after the opening stars", "<?php\nuse A\\Post;\n/**@var Post $p */\n", map[string]bool{"Post": true}},
+		{"starred inline annotation", "<?php\nuse A\\Post;\n/*\n * @var Post $p\n */\n", map[string]bool{"Post": true}},
 		{"line comment annotation", "<?php\nuse A\\Post;\n// @var Post $p\n", map[string]bool{"Post": false}},
 		{"block comment prose", "<?php\nuse A\\Post;\n/* see @Post */\n", map[string]bool{"Post": false}},
 		{"doc comment prefix", "<?php\nuse A\\Post;\n/** @var Posts */\n", map[string]bool{"Post": false}},

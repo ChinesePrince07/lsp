@@ -132,7 +132,7 @@ func significantKind(tokens []Token, i int) TokenKind {
 
 func isAnnotationComment(comment string) bool {
 	body, ok := strings.CutPrefix(comment, "/*")
-	return ok && strings.HasPrefix(strings.TrimLeft(body, " \t\r\n"), "@")
+	return ok && strings.HasPrefix(strings.TrimLeft(body, "* \t\r\n"), "@")
 }
 
 func (c *importCollector) mark(name string, kinds importKinds) {
