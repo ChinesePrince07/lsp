@@ -3,6 +3,10 @@ package symbols
 import (
 	"strconv"
 	"testing"
+
+	"github.com/Tusk-PHP/lsp/internal/parser"
+	"github.com/Tusk-PHP/lsp/internal/php/ast"
+	"github.com/Tusk-PHP/lsp/internal/php/token"
 )
 
 func TestIndexedParseIsTheLatestTextOfTheLastFilesIndexed(t *testing.T) {
@@ -49,4 +53,38 @@ func TestIndexedParseIsTheLatestTextOfTheLastFilesIndexed(t *testing.T) {
 	if _, _, ok := idx.IndexedParse(last, lastText); ok {
 		t.Error("a removed file keeps its parse")
 	}
+}
+
+func TestKeepParseKeepsOnlyTheIndexedText(t *testing.T) {
+	idx := NewIndex()
+	text := "<?php\nclass Room {}\n"
+	idx.IndexFile("file:///room.php", text)
+	for i := range keptParses {
+		idx.IndexFile("file:///f"+strconv.Itoa(i)+".php", "<?php\n")
+	}
+	tree, file := parseText(text)
+	idx.KeepParse("file:///room.php", text+"// edited\n", tree, file)
+	idx.KeepParse("file:///other.php", text, tree, file)
+	if _, _, ok := idx.IndexedParse("file:///room.php", text); ok {
+		t.Fatal("a parse of another text or file was kept for the indexed text")
+	}
+	older := parser.ParseTree(text, token.PHP74)
+	idx.KeepParse("file:///room.php", text, older, parser.FileNodeOf(text, older))
+	if _, _, ok := idx.IndexedParse("file:///room.php", text); ok {
+		t.Fatal("a parse in another grammar than the index chose was kept")
+	}
+	idx.KeepParse("file:///room.php", text, tree, file)
+	if _, got, ok := idx.IndexedParse("file:///room.php", text); !ok || got != file {
+		t.Errorf("the request's parse of the indexed text: ok %v", ok)
+	}
+	idx.IndexIDEHelperFile("file:///room.php", text)
+	idx.KeepParse("file:///room.php", text, tree, file)
+	if _, _, ok := idx.IndexedParse("file:///room.php", text); ok {
+		t.Error("a parse is kept for a file indexed as an IDE helper")
+	}
+}
+
+func parseText(text string) (*ast.File, *parser.FileNode) {
+	tree := parser.ParseTreeIn(text, NewIndex().GrammarOf("file:///new.php"))
+	return tree, parser.FileNodeOf(text, tree)
 }

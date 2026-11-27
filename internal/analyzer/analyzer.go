@@ -201,7 +201,7 @@ func (a *Analyzer) resolveDefinitionSymbol(r *resolve.Resolver, uri, source stri
 			}
 		}
 	}
-	ctx := sourcectx.Analyze(uri, source, pos, a.index.GrammarOf(uri))
+	ctx := sourcectx.Analyze(a.index, uri, source, pos)
 	if ctx == nil {
 		return definitionTarget{}
 	}
@@ -559,7 +559,7 @@ func singleLocation(loc *protocol.Location) []protocol.Location {
 
 func (a *Analyzer) FindTypeDefinition(uri, source string, pos protocol.Position) []protocol.Location {
 	r := a.engine.Resolver()
-	ctx := sourcectx.Analyze(uri, source, pos, a.index.GrammarOf(uri))
+	ctx := sourcectx.Analyze(a.index, uri, source, pos)
 	if ctx == nil {
 		return nil
 	}
@@ -608,7 +608,7 @@ func (a *Analyzer) FindTypeDefinition(uri, source string, pos protocol.Position)
 
 func (a *Analyzer) FindImplementation(uri, source string, pos protocol.Position) []protocol.Location {
 	r := a.engine.Resolver()
-	ctx := sourcectx.Analyze(uri, source, pos, a.index.GrammarOf(uri))
+	ctx := sourcectx.Analyze(a.index, uri, source, pos)
 	if ctx == nil || ctx.SymbolText == "" {
 		return nil
 	}
@@ -712,7 +712,7 @@ func (a *Analyzer) FindAllReferences(uri, source string, pos protocol.Position, 
 // References is FindAllReferences with the sources the locations were found in.
 func (a *Analyzer) References(uri, source string, pos protocol.Position, readDocument func(string) string) References {
 	r := a.engine.Resolver()
-	ctx := sourcectx.NewDocument(uri, source, a.index.GrammarOf(uri)).NameAt(pos)
+	ctx := sourcectx.IndexedDocument(a.index, uri, source).NameAt(pos)
 	if ctx == nil || ctx.SymbolText == "" {
 		return References{}
 	}
@@ -945,7 +945,7 @@ func sameRange(a, b protocol.Range) bool {
 }
 
 func (a *Analyzer) GetDocumentSymbols(uri, source string) []protocol.DocumentSymbol {
-	file := parser.ParseFileIn(source, a.index.GrammarOf(uri))
+	file := sourcectx.IndexedFile(a.index, uri, source)
 	if file == nil {
 		return nil
 	}
@@ -1221,7 +1221,7 @@ type ReferenceVariant struct {
 // resolvable named symbol.
 func (a *Analyzer) CopyReference(uri, source string, pos protocol.Position) []ReferenceVariant {
 	r := a.engine.Resolver()
-	ctx := sourcectx.Analyze(uri, source, pos, a.index.GrammarOf(uri))
+	ctx := sourcectx.Analyze(a.index, uri, source, pos)
 	sym := a.resolveSymbolAt(r, ctx.Name(), source)
 	if sym == nil {
 		return nil
@@ -1318,7 +1318,7 @@ func getWordRangeAt(source string, pos protocol.Position) (string, protocol.Rang
 // the range and current name as a placeholder.
 func (a *Analyzer) PrepareRename(uri, source string, pos protocol.Position) *protocol.PrepareRenameResult {
 	r := a.engine.Resolver()
-	ctx := sourcectx.Analyze(uri, source, pos, a.index.GrammarOf(uri))
+	ctx := sourcectx.Analyze(a.index, uri, source, pos)
 	if ctx == nil {
 		return nil
 	}
@@ -1415,7 +1415,7 @@ func isPrepareRenameVariableBindingSupported(binding *scope.Binding, word string
 // readDocument is used to read file contents for files not open in the editor.
 func (a *Analyzer) Rename(uri, source string, pos protocol.Position, newName string, readDocument func(string) string) *protocol.WorkspaceEdit {
 	r := a.engine.Resolver()
-	ctx := sourcectx.Analyze(uri, source, pos, a.index.GrammarOf(uri))
+	ctx := sourcectx.Analyze(a.index, uri, source, pos)
 	if ctx == nil {
 		return nil
 	}

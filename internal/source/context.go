@@ -107,13 +107,27 @@ func NewDocument(uri, source string, grammars phpparser.GrammarRange) *Document 
 }
 
 // IndexedDocument is the document for source, built from the parse the index
-// made of it when source is the text idx last indexed for uri, and parsed
-// as NewDocument does otherwise.
+// keeps of it when source is the text idx last indexed for uri, and parsed as
+// NewDocument does otherwise. Every request on an open file reads it here.
 func IndexedDocument(idx *symbols.Index, uri, source string) *Document {
+	tree, file := indexedParse(idx, uri, source)
+	return documentOf(uri, source, tree, file)
+}
+
+// IndexedFile is the declarations of IndexedDocument(idx, uri, source).
+func IndexedFile(idx *symbols.Index, uri, source string) *parser.FileNode {
+	_, file := indexedParse(idx, uri, source)
+	return file
+}
+
+func indexedParse(idx *symbols.Index, uri, source string) (*ast.File, *parser.FileNode) {
 	if tree, file, ok := idx.IndexedParse(uri, source); ok {
-		return documentOf(uri, source, tree, file)
+		return tree, file
 	}
-	return NewDocument(uri, source, idx.GrammarOf(uri))
+	tree := parser.ParseTreeIn(source, idx.GrammarOf(uri))
+	file := parser.FileNodeOf(source, tree)
+	idx.KeepParse(uri, source, tree, file)
+	return tree, file
 }
 
 func documentOf(uri, source string, tree *ast.File, file *parser.FileNode) *Document {
@@ -139,8 +153,8 @@ func (d *Document) File() *parser.FileNode {
 	return d.file
 }
 
-func Analyze(uri, source string, pos protocol.Position, grammars phpparser.GrammarRange) *CursorContext {
-	return NewDocument(uri, source, grammars).At(pos)
+func Analyze(idx *symbols.Index, uri, source string, pos protocol.Position) *CursorContext {
+	return IndexedDocument(idx, uri, source).At(pos)
 }
 
 func (d *Document) At(pos protocol.Position) *CursorContext {

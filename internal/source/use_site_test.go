@@ -29,7 +29,7 @@ var useSiteCases = []struct {
 func TestNewUseGoesIntoTheNamespaceBlockAroundTheCursor(t *testing.T) {
 	for _, tc := range useSiteCases {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := Analyze("file:///u.php", tc.source, positionOf(t, tc.source, tc.marker), phpparser.OnlyGrammar(token.Latest))
+			ctx := analyzeText("file:///u.php", tc.source, positionOf(t, tc.source, tc.marker), phpparser.OnlyGrammar(token.Latest))
 			if ctx.NewUse.Line != tc.line || ctx.NewUse.separate != tc.separate {
 				t.Errorf("NewUse = %+v, want line %d, separate %v", ctx.NewUse, tc.line, tc.separate)
 			}
