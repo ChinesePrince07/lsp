@@ -23,8 +23,9 @@ type externalTool struct {
 }
 
 func newExternalTool(label, bin, timeoutOption, rootPath, configuredPath string, enabled *bool, timeout time.Duration, logger *log.Logger) externalTool {
-	t := externalTool{label: label, option: timeoutOption, rootPath: rootPath, timeout: timeout, logger: logger, enabled: enabled == nil || *enabled}
+	t := externalTool{label: label, option: timeoutOption, rootPath: rootPath, timeout: timeout, logger: logger, enabled: toolEnabled(startsProcesses, enabled)}
 	switch {
+	case !t.enabled:
 	case configuredPath != "":
 		t.binPath = configuredPath
 	case fileExists(filepath.Join(rootPath, "vendor", "bin", bin)):
@@ -37,6 +38,10 @@ func newExternalTool(label, bin, timeoutOption, rootPath, configuredPath string,
 		}
 	}
 	return t
+}
+
+func toolEnabled(startsProcesses bool, configured *bool) bool {
+	return startsProcesses && (configured == nil || *configured)
 }
 
 func fileExists(path string) bool {
