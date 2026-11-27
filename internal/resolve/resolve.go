@@ -712,7 +712,7 @@ func (r *Resolver) resolveVariableTypePlain(varName string, lines []string, pos 
 		if !ok {
 			continue
 		}
-		typ, stop := r.assignedPlainType(tree, tree.reduce(a.value))
+		typ, stop := r.assignedPlainType(tree, tree.valueOf(a))
 		if typ != "" {
 			return typ
 		}

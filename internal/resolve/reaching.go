@@ -232,7 +232,7 @@ func (r *Resolver) passesItselfThrough(lines []string, file *parser.FileNode, b 
 	site := b.Site(w)
 	tree := r.syntaxTree(lines, file)
 	a, ok := writeScope(b, w, &site).assignedValue(tree, site.At.Line, b.Name)
-	return ok && passesThrough(tree, a.value, b.Name)
+	return ok && len(a.path) == 0 && passesThrough(tree, a.value, b.Name)
 }
 
 func passesThrough(t *syntaxTree, e ast.Expr, name string) bool {

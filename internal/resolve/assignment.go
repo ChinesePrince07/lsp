@@ -21,6 +21,9 @@ func (vs variableScope) assignedValue(t *syntaxTree, line int, varName string) (
 }
 
 func (r *Resolver) assignedType(varName string, t *syntaxTree, a assignment, lines []string, pos textpos.Position, file *parser.FileNode) (ResolvedType, bool) {
+	if len(a.path) > 0 {
+		return r.destructuredType(varName, t, a, lines, pos, file), true
+	}
 	v := t.reduce(a.value)
 	if rt, ok := r.documentedAssignment(varName, t, a, v, pos, file); ok {
 		return rt, true
@@ -102,6 +105,37 @@ func (r *Resolver) assignedType(varName string, t *syntaxTree, a assignment, lin
 	return ResolvedType{}, false
 }
 
+// varDocType returns the type the doc comment of the statement holding the
+// assignment a gives varName with `@var Type $name`, or, when nameless, with
+// a bare `@var Type`.
+func (r *Resolver) varDocType(t *syntaxTree, a assignment, varName string, nameless bool, pos textpos.Position, file *parser.FileNode) ResolvedType {
+	declared := r.docVarType(t, a.doc, varName, nameless)
+	if declared == "" {
+		return ResolvedType{}
+	}
+	return r.declaredVarType(declared, pos, file)
+}
+
+func (r *Resolver) destructuredType(varName string, t *syntaxTree, a assignment, lines []string, pos textpos.Position, file *parser.FileNode) ResolvedType {
+	if rt := r.varDocType(t, a, varName, false, pos, file); !rt.IsEmpty() {
+		return rt
+	}
+	whole := a
+	whole.path = nil
+	rt, _ := r.assignedType(varName, t, whole, lines, pos, file)
+	return r.elementAt(rt, a.path)
+}
+
+func (r *Resolver) elementAt(rt ResolvedType, path []string) ResolvedType {
+	for _, key := range path {
+		if rt.IsEmpty() {
+			break
+		}
+		rt = r.OffsetType(rt, key)
+	}
+	return rt
+}
+
 func (r *Resolver) assignedNewType(t *syntaxTree, n *ast.New, ctx ExprContext) (ResolvedType, bool) {
 	if n.Anonymous != nil {
 		return ResolvedType{}, false
@@ -137,10 +171,8 @@ func (r *Resolver) documentedAssignment(varName string, t *syntaxTree, a assignm
 	if v.declared != nil {
 		return r.resolveDocType(t.text(v.declared), file), true
 	}
-	if declared := r.docVarType(t, a.doc, varName, true); declared != "" {
-		if rt := r.declaredVarType(declared, pos, file); !rt.IsEmpty() {
-			return rt, true
-		}
+	if rt := r.varDocType(t, a, varName, true, pos, file); !rt.IsEmpty() {
+		return rt, true
 	}
 	return ResolvedType{}, false
 }
@@ -153,7 +185,7 @@ func (r *Resolver) assignedPlainType(t *syntaxTree, v assignedValue) (string, bo
 	case *ast.Binary, *ast.Unary, *ast.Postfix, *ast.InstanceOf, *ast.Ternary, *ast.Match:
 		return "", true
 	}
-	return "", v.called || r.ChainResolver != nil && isMemberChain(v.expr)
+	return "", v.called || len(v.path) > 0 || r.ChainResolver != nil && isMemberChain(v.expr)
 }
 
 func variableOffsets(t *syntaxTree, e *ast.ArrayDimFetch) (origin string, dims []string, ok bool) {
