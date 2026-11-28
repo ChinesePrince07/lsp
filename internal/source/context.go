@@ -48,22 +48,21 @@ type Scope struct {
 }
 
 type NameContext struct {
-	URI             string
-	Position        protocol.Position
-	SymbolText      string
-	SymbolKind      ContextSymbolKind
-	AccessKind      AccessKind
-	SubjectExpr     string
-	EnclosingFQN    string
-	WordRange       protocol.Range
-	Line            string
-	JoinedLine      string
-	JoinedWordStart int
-	File            *parser.FileNode
-	Called          bool
-	FunctionCall    bool
-	Callback        *Callback
-	Declared        bool
+	URI          string
+	Position     protocol.Position
+	SymbolText   string
+	SymbolKind   ContextSymbolKind
+	AccessKind   AccessKind
+	Member       Member
+	EnclosingFQN string
+	WordRange    protocol.Range
+	Line         string
+	Offset       uint32
+	File         *parser.FileNode
+	Called       bool
+	FunctionCall bool
+	Callback     *Callback
+	Declared     bool
 }
 
 type CursorContext struct {
@@ -79,14 +78,22 @@ func (c *CursorContext) Name() *NameContext {
 	return &c.NameContext
 }
 
+func (c *CursorContext) CallArg() (ast.CallArg, bool) {
+	return ast.CallArgAt(c.File.Tree, c.File.Source, c.Offset)
+}
+
+func (c *CursorContext) StringDim() (ast.StringDim, bool) {
+	return ast.StringDimAt(c.File.Tree, c.File.Source, c.Offset)
+}
+
 func (c *NameContext) MemberAccess() resolve.MemberAccess {
 	return resolve.MemberAccessOf(c.Called, c.AccessKind == AccessStatic, c.SymbolText)
 }
 
-type MemberContext struct {
-	Prefix     string
-	Filter     string
-	AccessKind AccessKind
+type Member struct {
+	Access ast.Expr
+	Filter string
+	Call   bool
 }
 
 type Document struct {
@@ -178,27 +185,26 @@ func (d *Document) nameAt(pos protocol.Position) (*NameContext, cursorDeclaratio
 	}
 	line := d.lines[pos.Line]
 	word, wordRange := wordAtLine(line, pos)
-	joinedLine, joinedWordStart := resolve.JoinChainLines(d.lines, pos.Line, wordRange.Start.Character)
-	accessKind, subjectExpr := detectAccess(joinedLine, joinedWordStart)
-	called := isCalled(d.result.Tokens, wordRange)
 	at := d.declarationsAt(pos)
+	off := at.offset
+	accessKind, member := memberAt(d.tree, d.source, off)
+	called := isCalled(d.result.Tokens, wordRange)
 	return &NameContext{
-		URI:             d.uri,
-		Position:        pos,
-		SymbolText:      word,
-		SymbolKind:      classifySymbolKind(word),
-		AccessKind:      accessKind,
-		SubjectExpr:     subjectExpr,
-		EnclosingFQN:    at.classFQN,
-		WordRange:       wordRange,
-		Line:            line,
-		JoinedLine:      joinedLine,
-		JoinedWordStart: joinedWordStart,
-		File:            d.views.at(at.ns, pos),
-		Called:          called,
-		FunctionCall:    called && accessKind == AccessNone,
-		Callback:        callbackAt(d.result.Tokens, d.lines, wordRange),
-		Declared:        isDeclared(d.result.Tokens, wordRange),
+		URI:          d.uri,
+		Position:     pos,
+		SymbolText:   word,
+		SymbolKind:   classifySymbolKind(word),
+		AccessKind:   accessKind,
+		Member:       member,
+		EnclosingFQN: at.classFQN,
+		WordRange:    wordRange,
+		Line:         line,
+		Offset:       off,
+		File:         d.views.at(at.ns, pos),
+		Called:       called,
+		FunctionCall: called && accessKind == AccessNone,
+		Callback:     callbackAt(d.result.Tokens, d.lines, wordRange),
+		Declared:     isDeclared(d.result.Tokens, wordRange),
 	}, at
 }
 
@@ -251,45 +257,37 @@ func wordAtLine(line string, pos protocol.Position) (string, protocol.Range) {
 	}
 }
 
-func DetectMemberContext(trimmed string) (MemberContext, bool) {
-	for i := len(trimmed) - 1; i >= 2; i-- {
-		if i >= 2 && trimmed[i-2] == '?' && trimmed[i-1] == '-' && trimmed[i] == '>' {
-			filter := trimmed[i+1:]
-			if isMemberFilter(filter) {
-				return MemberContext{Prefix: trimmed[:i+1], Filter: filter, AccessKind: AccessNullsafe}, true
-			}
-		}
-		if trimmed[i-1] == '-' && trimmed[i] == '>' {
-			filter := trimmed[i+1:]
-			if isMemberFilter(filter) {
-				return MemberContext{Prefix: trimmed[:i+1], Filter: filter, AccessKind: AccessInstance}, true
-			}
-		}
-		if trimmed[i-1] == ':' && trimmed[i] == ':' {
-			filter := trimmed[i+1:]
-			if isMemberFilter(filter) {
-				return MemberContext{Prefix: trimmed[:i+1], Filter: filter, AccessKind: AccessStatic}, true
-			}
-		}
-	}
-	return MemberContext{}, false
+func Offset(source string, pos protocol.Position) uint32 {
+	return offsetOf(source, ast.NewLines(source), pos)
 }
 
-func detectAccess(line string, wordStart int) (AccessKind, string) {
-	i := wordStart
-	for i > 0 && (line[i-1] == ' ' || line[i-1] == '\t') {
-		i--
+func memberAt(tree *ast.File, src string, off uint32) (AccessKind, Member) {
+	access := ast.MemberAccessAt(tree, off)
+	_, name, static := ast.MemberAccess(access)
+	if access == nil {
+		return AccessNone, Member{}
 	}
-	if i >= 3 && line[i-3] == '?' && line[i-2] == '-' && line[i-1] == '>' {
-		return AccessNullsafe, strings.TrimSpace(line[:i-3])
+	m := Member{Access: access}
+	if span := name.Bounds(); span.Start < off {
+		m.Filter = src[span.Start:min(off, span.End)]
 	}
-	if i >= 2 && line[i-2] == '-' && line[i-1] == '>' {
-		return AccessInstance, strings.TrimSpace(line[:i-2])
+	switch access := access.(type) {
+	case *ast.MethodCall:
+		m.Call = name.Bounds().Start <= off
+		if access.Nullsafe {
+			return AccessNullsafe, m
+		}
+	case *ast.StaticCall:
+		m.Call = name.Bounds().Start <= off
+	case *ast.PropertyFetch:
+		if access.Nullsafe {
+			return AccessNullsafe, m
+		}
 	}
-	if i >= 2 && line[i-2] == ':' && line[i-1] == ':' {
-		return AccessStatic, strings.TrimSpace(line[:i-2])
+	if static {
+		return AccessStatic, m
 	}
-	return AccessNone, ""
+	return AccessInstance, m
 }
 
 func classifySymbolKind(word string) ContextSymbolKind {
@@ -300,10 +298,6 @@ func classifySymbolKind(word string) ContextSymbolKind {
 		return ContextSymbolIdentifier
 	}
 	return ContextSymbolUnknown
-}
-
-func isMemberFilter(filter string) bool {
-	return filter != "" && !strings.ContainsAny(filter, " \t(=;,")
 }
 
 type cursorDeclarations struct {
@@ -446,12 +440,8 @@ func (at *cursorDeclarations) endLine(span ast.Span) int {
 }
 
 func offsetOf(src string, lines ast.Lines, pos protocol.Position) uint32 {
-	start := lines[pos.Line]
-	end := uint32(len(src))
-	if pos.Line+1 < len(lines) {
-		end = lines[pos.Line+1] - 1
-	}
-	return min(start+uint32(max(pos.Character, 0)), end)
+	off, _ := lines.Offset(pos.Line, pos.Character, len(src))
+	return off
 }
 
 func importsBefore(uses []parser.UseNode, line, character int) []parser.UseNode {
