@@ -326,9 +326,6 @@ func (idx *Index) IndexIDEHelperFile(uri string, source string) {
 					idx.addSymbolWithSource(uri, ps, SourceProject)
 				}
 				for _, method := range doc.Methods {
-					if method.Name == "" {
-						continue
-					}
 					if idx.symbols[fqn+"::"+method.Name] != nil {
 						continue
 					}

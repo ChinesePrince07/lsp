@@ -204,9 +204,6 @@ func addVirtualMembers(uri string, parent *Symbol, resolve func(string) string) 
 	}
 
 	for _, method := range doc.Methods {
-		if method.Name == "" {
-			continue
-		}
 		parent.Children = append(parent.Children, docMethodSymbol(fqn, uri, method, resolve))
 	}
 }
