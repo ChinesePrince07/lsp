@@ -84,6 +84,24 @@ func TestKeepParseKeepsOnlyTheIndexedText(t *testing.T) {
 	}
 }
 
+func TestKeepParseOfAKeptFileTakesItsSlot(t *testing.T) {
+	idx := NewIndex()
+	first, room := "<?php\nclass First {}\n", "<?php\nclass Room {}\n"
+	idx.IndexFile("file:///first.php", first)
+	idx.IndexFile("file:///room.php", room)
+	for i := range keptParses - 2 {
+		idx.IndexFile("file:///f"+strconv.Itoa(i)+".php", "<?php\n")
+	}
+	tree, file := parseText(room)
+	idx.KeepParse("file:///room.php", room, tree, file)
+	if _, got, ok := idx.IndexedParse("file:///room.php", room); !ok || got != file {
+		t.Errorf("the request's parse replaces the kept one: ok %v", ok)
+	}
+	if _, _, ok := idx.IndexedParse("file:///first.php", first); !ok {
+		t.Error("keeping a parse of a file already kept evicted another file's")
+	}
+}
+
 func parseText(text string) (*ast.File, *parser.FileNode) {
 	tree := parser.ParseTreeIn(text, NewIndex().GrammarOf("file:///new.php"))
 	return tree, parser.FileNodeOf(text, tree)
