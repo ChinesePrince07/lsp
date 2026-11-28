@@ -304,7 +304,7 @@ func (at *cursorDeclarations) enclose(n ast.Node) {
 	switch n := n.(type) {
 	case *ast.ClassDecl:
 		if n.Name == nil {
-			at.enterAnonymousClass()
+			at.enterAnonymousClass(n)
 		} else {
 			at.enterClass(n.Name)
 		}
@@ -387,9 +387,13 @@ func (d *Document) classFQN(ns *parser.NamespaceNode, name *ast.Identifier) stri
 	return fqn
 }
 
-func (at *cursorDeclarations) enterAnonymousClass() {
+func (at *cursorDeclarations) enterAnonymousClass(decl *ast.ClassDecl) {
 	anon := at.doc.file.AnonymousClassAt(at.pos.Line, at.pos.Character)
-	if anon == nil || anon.FullName == at.classFQN {
+	if anon == nil {
+		return
+	}
+	line, col := at.doc.offsets.Position(decl.Start)
+	if anon.StartLine < line || anon.StartLine == line && anon.StartCol < col {
 		return
 	}
 	at.classFQN = anon.FullName
