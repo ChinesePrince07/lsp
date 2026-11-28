@@ -353,8 +353,13 @@ func (at *cursorDeclarations) encloseMembers(members []ast.Member) {
 func (at *cursorDeclarations) scope() *Scope {
 	switch n := at.scoped.(type) {
 	case *ast.Method:
-		name := n.Name.Text(at.doc.source)
-		return &Scope{Kind: ScopeMethod, Name: name, ClassFQN: at.scopeFQN, MethodName: name, StartLine: at.line(n.Name.Start), EndLine: at.endLine(n.Span)}
+		scope := &Scope{Kind: ScopeMethod, ClassFQN: at.scopeFQN, StartLine: at.line(n.Start), EndLine: at.endLine(n.Span)}
+		if n.Name != nil {
+			scope.Name = n.Name.Text(at.doc.source)
+			scope.MethodName = scope.Name
+			scope.StartLine = at.line(n.Name.Start)
+		}
+		return scope
 	case *ast.FunctionDecl:
 		return &Scope{Kind: ScopeFunction, Name: n.Name.Text(at.doc.source), StartLine: at.line(n.Name.Start), EndLine: at.endLine(n.Span)}
 	case *ast.Closure, *ast.ArrowFunction:
@@ -365,11 +370,12 @@ func (at *cursorDeclarations) scope() *Scope {
 }
 
 func (at *cursorDeclarations) enterClass(name *ast.Identifier) {
+	at.classFQN = ""
+	at.scoped = nil
 	if name == nil {
 		return
 	}
 	at.classFQN = at.doc.classFQN(at.ns, name)
-	at.scoped = nil
 }
 
 func (d *Document) classFQN(ns *parser.NamespaceNode, name *ast.Identifier) string {
