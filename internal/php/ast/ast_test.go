@@ -7,6 +7,7 @@ import (
 	"os"
 	"reflect"
 	"sort"
+	"strings"
 	"testing"
 
 	phpast "github.com/Tusk-PHP/lsp/internal/php/ast"
@@ -90,5 +91,32 @@ func TestFileIsCleanWithoutErrorsOrWarnings(t *testing.T) {
 		if got := parser.Parse(tc.src, token.PHP74).Clean(); got != tc.clean {
 			t.Errorf("Clean() of %q = %v, want %v", tc.src, got, tc.clean)
 		}
+	}
+}
+
+func TestDocBeforeFindsTheCommentOfTheNextToken(t *testing.T) {
+	src := "<?php\n/** first */\n/** second */\n$a = 1;\n$b = 2;\n/** trailing */"
+	file := parser.Parse(src, token.Latest)
+	text := func(off int) string {
+		span, ok := file.DocBefore(uint32(off))
+		if !ok {
+			return ""
+		}
+		return src[span.Start:span.End]
+	}
+	for _, c := range []struct {
+		at   string
+		want string
+	}{
+		{"$a", "/** second */"},
+		{"$b", ""},
+		{"<?php", ""},
+	} {
+		if got := text(strings.Index(src, c.at)); got != c.want {
+			t.Errorf("DocBefore(%s) = %q, want %q", c.at, got, c.want)
+		}
+	}
+	if got := text(len(src)); got != "/** trailing */" {
+		t.Errorf("DocBefore(end) = %q, want the trailing doc comment", got)
 	}
 }

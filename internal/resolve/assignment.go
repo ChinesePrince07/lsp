@@ -13,6 +13,9 @@ import (
 func (vs variableScope) assignedValue(t *syntaxTree, line int, varName string) (ast.Expr, bool) {
 	w := vs.write
 	if w == nil || line != w.At.Line {
+		if !vs.inOwnScope(textpos.Position{Line: line}) {
+			return nil, false
+		}
 		return t.assignmentStartingLine(line, varName)
 	}
 	off := t.offset(w.At)
