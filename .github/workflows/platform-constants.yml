@@ -1,0 +1,86 @@
+name: Platform constants
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dump:
+    name: ${{ matrix.os }} PHP ${{ matrix.php }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+        php: ['7.4', '8.0', '8.1', '8.2', '8.3', '8.4', '8.5', '8.6']
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+          ini-file: development
+          extensions: bcmath, bz2, calendar, ctype, curl, dba, dom, exif, ffi, fileinfo, filter, ftp, gd, gettext, gmp, iconv, intl, ldap, mbstring, mysqli, opcache, openssl, pcntl, pdo_dblib, pdo_mysql, pdo_odbc, pdo_pgsql, pdo_sqlite, pgsql, posix, readline, shmop, simplexml, snmp, soap, sockets, sodium, sqlite3, sysvmsg, sysvsem, sysvshm, tidy, xml, xmlreader, xmlwriter, xsl, zip, zlib, redis, brotli, zstd
+
+      - name: Dump constants
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dumps
+          php -v
+          php scripts/generate-builtins/dumps/constants.php > "dumps/${{ runner.os }}-${{ matrix.php }}.json"
+
+      - name: Upload the dump
+        uses: actions/upload-artifact@v4
+        with:
+          name: constants-${{ runner.os }}-${{ matrix.php }}
+          path: dumps/${{ runner.os }}-${{ matrix.php }}.json
+          if-no-files-found: error
+
+  values:
+    name: Values per platform
+    needs: dump
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          coverage: none
+
+      - name: Download the macOS dumps
+        uses: actions/download-artifact@v4
+        with:
+          pattern: constants-macOS-*
+          path: dumps/darwin
+          merge-multiple: true
+
+      - name: Download the Windows dumps
+        uses: actions/download-artifact@v4
+        with:
+          pattern: constants-Windows-*
+          path: dumps/windows
+          merge-multiple: true
+
+      - name: Write the values each platform's builds agree on
+        run: |
+          set -euo pipefail
+          for platform in darwin windows; do
+            php scripts/generate-builtins.php platform-constants --dumps="dumps/$platform" --output="scripts/generate-builtins/platform-constants/$platform.json"
+          done
+          git diff --stat
+
+      - name: Upload the values
+        uses: actions/upload-artifact@v4
+        with:
+          name: platform-constants
+          path: scripts/generate-builtins/platform-constants/*.json
+          if-no-files-found: error
