@@ -27,7 +27,7 @@ func qualifyDocTypes(doc string, uses []parser.UseNode) string {
 	var b strings.Builder
 	last := 0
 	forEachDocClassName(doc, func(value string) bool { return namesImport(value, uses) }, func(start, end int, name string) {
-		if name[0] == '\\' || start < last {
+		if name[0] == '\\' {
 			return
 		}
 		fqn, ok := importedName(name, uses)
