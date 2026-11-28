@@ -35,7 +35,7 @@ func (r *Resolver) enclosingReturnType(lines []string, pos textpos.Position, fil
 // resolveForeachValueType finds the nearest foreach before pos that binds
 // varPrefix as its value or key variable and returns the value or key type
 // of what it iterates.
-func (r *Resolver) resolveForeachValueType(varPrefix string, lines []string, pos textpos.Position, file *parser.FileNode, firstLine int) ResolvedType {
+func (r *Resolver) resolveForeachValueType(varPrefix string, lines []string, pos textpos.Position, file *parser.FileNode, vs variableScope) ResolvedType {
 	t := r.syntaxTree(lines, file)
 	off := t.offset(pos)
 	ctx := ExprContext{Lines: lines, Pos: pos, File: file}
@@ -45,8 +45,11 @@ func (r *Resolver) resolveForeachValueType(varPrefix string, lines []string, pos
 			continue
 		}
 		line, _ := t.lines.Position(f.Start)
-		if line < firstLine || line < pos.Line-200 {
+		if line < vs.firstLine || line < pos.Line-200 {
 			break
+		}
+		if !vs.inOwnScope(textpos.Position{Line: line}) {
+			continue
 		}
 		isKey := f.Key != nil && t.isVariable(f.Key, varPrefix)
 		if !isKey && !t.isVariable(f.Value, varPrefix) {

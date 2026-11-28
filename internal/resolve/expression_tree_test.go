@@ -175,3 +175,87 @@ func TestNarrowingAndClosuresOnTheSyntaxTree(t *testing.T) {
 		t.Errorf("receiver of special() = %q, want App\\Special", got)
 	}
 }
+
+func cursorAfter(src, code string) textpos.Position {
+	end := strings.Index(src, code) + len(code)
+	return textpos.Position{Line: strings.Count(src[:end], "\n"), Character: end - strings.LastIndex(src[:end], "\n") - 1}
+}
+
+func TestReceiverAtEdges(t *testing.T) {
+	r, _, _ := expressionTreeFixture(t)
+	for _, c := range []struct {
+		code, want string
+		ok, static bool
+	}{
+		{code: "$repo->   ", want: `App\Repo`, ok: true},
+		{code: "Repo ::", want: `App\Repo`, ok: true, static: true},
+		{code: "Repo::create", want: `App\Repo`, ok: true, static: true},
+		{code: "Repo::$items", want: `App\Repo`, ok: true, static: true},
+		{code: "Repo::LIMIT", want: `App\Repo`, ok: true, static: true},
+		{code: "Repo::(", ok: false},
+		{code: "  ::", ok: false},
+		{code: "echo 1 +", ok: false},
+		{code: "$repo", ok: false},
+		{code: "Repo::'x'", ok: false},
+		{code: "Repo::1", ok: false},
+		{code: "Repo::[", ok: false},
+		{code: "Repo::-", ok: false},
+		{code: "Repo::$", want: `App\Repo`, ok: true, static: true},
+	} {
+		src := strings.Replace(expressionTreeSource, "echo $repo; // receivers", c.code+"\n", 1)
+		recv, ok := r.ReceiverAt(src, cursorAfter(src, c.code), parser.ParseFile(src, token.Latest))
+		if ok != c.ok || recv.Type.FullString() != c.want || recv.Static != c.static {
+			t.Errorf("ReceiverAt after %q = %+v, %v; want %q static=%v ok=%v", c.code, recv, ok, c.want, c.static, c.ok)
+		}
+	}
+	if _, ok := r.ReceiverAt(expressionTreeSource, textpos.Position{}, nil); ok {
+		t.Error("ReceiverAt without a file found a receiver")
+	}
+}
+
+func TestReceiverAtQualifiedStaticAccessInEveryGrammar(t *testing.T) {
+	idx := symbols.NewIndex()
+	idx.IndexFile("file:///other.php", "<?php\nnamespace Other\\Deep;\nclass Thing { public static function make(): Thing { return new Thing(); } }\n")
+	src := "<?php\nnamespace App;\nclass Thing { public static function other(): void {} }\nfunction run(): void {\n    echo 1; // access\n}\n"
+	idx.IndexFile("file:///app.php", src)
+	for _, grammar := range []token.Version{token.PHP74, token.Latest} {
+		for _, c := range []struct{ code, want string }{
+			{`\Other\Deep\Thing::`, `Other\Deep\Thing`},
+			{`\Other\Deep\Thing::ma`, `Other\Deep\Thing`},
+			{`Thing::`, `App\Thing`},
+		} {
+			code := strings.Replace(src, "echo 1; // access", c.code, 1)
+			recv, ok := NewResolver(idx).ReceiverAt(code, cursorAfter(code, c.code), parser.ParseFile(code, grammar))
+			if got := recv.Type.FullString(); !ok || got != c.want {
+				t.Errorf("grammar %v: ReceiverAt after %q = %q, %v; want %q", grammar, c.code, got, ok, c.want)
+			}
+		}
+	}
+	relative := strings.Replace(src, "echo 1; // access", `namespace\Thing::`, 1)
+	at := cursorAfter(relative, `namespace\Thing::`)
+	old, _ := NewResolver(idx).ReceiverAt(relative, at, parser.ParseFile(relative, token.PHP74))
+	latest, _ := NewResolver(idx).ReceiverAt(relative, at, parser.ParseFile(relative, token.Latest))
+	if old.Type.FullString() != latest.Type.FullString() {
+		t.Errorf("ReceiverAt after namespace\\Thing:: = %q with the 7.4 grammar, %q with the latest", old.Type.FullString(), latest.Type.FullString())
+	}
+}
+
+func TestCallTypeAt(t *testing.T) {
+	r, _, _ := expressionTreeFixture(t)
+	src := strings.Replace(expressionTreeSource, "echo $repo; // receivers", "Repo::create(); $repo->items;", 1)
+	file := parser.ParseFile(src, token.Latest)
+	for _, c := range []struct{ code, want string }{
+		{"$s = $repo->make", `App\User`},
+		{"Repo::create", `App\Repo`},
+		{"Repo::create(", ""},
+		{"$repo->items", ""},
+		{"public static function create", ""},
+	} {
+		if got := r.CallTypeAt(src, cursorAfter(src, c.code), file).FullString(); got != c.want {
+			t.Errorf("CallTypeAt after %q = %q, want %q", c.code, got, c.want)
+		}
+	}
+	if got := r.CallTypeAt(src, cursorAfter(src, "$s = $repo->make"), nil); !got.IsEmpty() {
+		t.Errorf("CallTypeAt without a file = %q", got.FullString())
+	}
+}
