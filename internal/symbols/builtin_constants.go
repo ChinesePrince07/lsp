@@ -38,13 +38,6 @@ var builtinConstantIndex = func() map[string]int {
 	return byName
 }()
 
-func lookupBuiltinConstant(fqn string) (builtinConstant, bool) {
-	if found := builtinConstantNamed(fqn); len(found) == 1 {
-		return found[0], true
-	}
-	return builtinConstant{}, false
-}
-
 func builtinConstantNamed(fqn string) []builtinConstant {
 	if strings.Contains(fqn, "::") {
 		return nil
