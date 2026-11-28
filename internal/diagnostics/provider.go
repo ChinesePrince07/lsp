@@ -3,6 +3,7 @@ package diagnostics
 import (
 	"context"
 	"log"
+	"runtime/debug"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -13,6 +14,7 @@ import (
 	"github.com/Tusk-PHP/lsp/internal/framework/laravel/blade"
 	"github.com/Tusk-PHP/lsp/internal/parser"
 	"github.com/Tusk-PHP/lsp/internal/rule"
+	"github.com/Tusk-PHP/lsp/internal/strict"
 	"github.com/Tusk-PHP/lsp/internal/symbols"
 	"github.com/Tusk-PHP/lsp/internal/textpos"
 	"github.com/Tusk-PHP/lsp/internal/workspace"
@@ -157,7 +159,7 @@ func (p *Provider) analyze(uri, source string, withSaveRules bool) []Diagnostic 
 
 func (p *Provider) analyzeNative(cfg *config.Config, uri, source string, shared *checks.Shared, view *blade.Document, includedFile bool) []Diagnostic {
 	rules := EditRules(p.ruleOptions(view, includedFile), shared)
-	return toDiagnostics(cfg, p.runRules(cfg, rules, shared.ParseFile(source, p.index.GrammarOf(uri)), source))
+	return toDiagnostics(cfg, p.runRules(cfg, uri, rules, shared.ParseFile(source, p.index.GrammarOf(uri)), source))
 }
 
 func (p *Provider) ruleOptions(view *blade.Document, includedFile bool) NativeRulesOptions {
@@ -180,14 +182,27 @@ func (p *Provider) BuiltinUnavailableRule() *checks.BuiltinUnavailableRule {
 	return &checks.BuiltinUnavailableRule{PHPVersion: profile.PHPVersion, Extensions: profile.Extensions}
 }
 
-func (p *Provider) runRules(cfg *config.Config, rules []checks.Rule, file *parser.FileNode, source string) []checks.Finding {
+func (p *Provider) runRules(cfg *config.Config, uri string, rules []checks.Rule, file *parser.FileNode, source string) []checks.Finding {
 	var findings []checks.Finding
 	for _, r := range rules {
 		if slices.ContainsFunc(r.Codes(), cfg.IsRuleEnabled) {
-			findings = append(findings, r.Check(file, source, p.index)...)
+			findings = append(findings, p.runRule(uri, r, file, source)...)
 		}
 	}
 	return findings
+}
+
+func (p *Provider) runRule(uri string, r checks.Rule, file *parser.FileNode, source string) (findings []checks.Finding) {
+	defer func() {
+		if v := recover(); v != nil {
+			p.logger.Printf("Panic in rule %v on %s: %v\n%s", r.Codes(), uri, v, debug.Stack())
+			if strict.Enabled() {
+				panic(v)
+			}
+			findings = nil
+		}
+	}()
+	return r.Check(file, source, p.index)
 }
 
 func toDiagnostics(cfg *config.Config, findings []checks.Finding) []Diagnostic {
@@ -281,7 +296,7 @@ func (p *Provider) saveDiagnostics(cfg *config.Config, uri, source string, share
 		doc = blade.CompileWith(source, blade.CompileOptions{Vars: p.ViewTypes.For(uri).BladeVars(), Custom: p.bladeCustom()})
 		source = doc.PHP
 	}
-	diags := toDiagnostics(cfg, p.runRules(cfg, SaveRules(p.ruleOptions(doc, false), shared), shared.ParseFile(source, p.index.GrammarOf(uri)), source))
+	diags := toDiagnostics(cfg, p.runRules(cfg, uri, SaveRules(p.ruleOptions(doc, false), shared), shared.ParseFile(source, p.index.GrammarOf(uri)), source))
 	if doc != nil {
 		diags = toTemplate(doc, diags)
 	}

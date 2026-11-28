@@ -79,7 +79,7 @@ func runCheck(args []string, stdout, stderr io.Writer) (int, error) {
 	}
 
 	start := time.Now()
-	sess, err := session.Open(context.Background(), root, session.Options{})
+	sess, err := session.Open(context.Background(), root, session.Options{Logger: commandLogger(stderr, "tusk-php check")})
 	if err != nil {
 		return 2, fmt.Errorf("building workspace: %w", err)
 	}

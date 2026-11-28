@@ -17,8 +17,11 @@ tusk-php check --exclude Tests --exclude '*Test.php' src
 ```
 
 Each finding is printed as `path:line:column: severity code: message`, with paths
-relative to the root. A summary goes to standard error. Directories cover the
-indexed PHP files under them, so paths in `excludePaths` stay out.
+relative to the root. A summary goes to standard error, after the run's log:
+indexing, and any rule that failed on a file, with the rule's codes, the file
+and the stack (the other rules' findings for that file are still reported).
+Directories cover the indexed PHP files under them, so paths in `excludePaths`
+stay out.
 
 | Option | Default | Description |
 |---|---|---|

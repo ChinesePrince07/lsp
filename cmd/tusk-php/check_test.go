@@ -5,6 +5,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -160,6 +161,18 @@ func TestCheckReportsSkippedConfiguration(t *testing.T) {
 	}
 }
 
+func TestCheckLogsTheSessionToStderr(t *testing.T) {
+	root := writeProject(t, map[string]string{
+		".tusk-php.json": `{"maxIndexFiles": 1}`,
+		"src/A.php":      "<?php\nclass A {}\n",
+		"src/B.php":      "<?php\nclass B {}\n",
+	})
+	_, _, errOut := check(t, "--root", root)
+	if !strings.Contains(errOut, "[tusk-php check] ") || !strings.Contains(errOut, "Stopped indexing at maxIndexFiles (1 files)") {
+		t.Errorf("the session's log, where a failing rule is reported, goes to stderr:\n%s", errOut)
+	}
+}
+
 func TestProjectMetadataReportsSkippedConfiguration(t *testing.T) {
 	root := writeProject(t, map[string]string{".tusk-php.json": `{"diagnosticIgnore":[{"path":"./"}]}`})
 	var errOut bytes.Buffer
@@ -173,7 +186,7 @@ func TestProjectMetadataReportsSkippedConfiguration(t *testing.T) {
 
 func TestBuildWorkspaceIndexesTheRoot(t *testing.T) {
 	root := writeProject(t, map[string]string{"src/Shop.php": "<?php\nnamespace App;\nclass Shop {}\n"})
-	ws, _, err := buildWorkspace(root, "test")
+	ws, _, err := buildWorkspace(root, commandLogger(io.Discard, "test"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,7 +194,7 @@ func TestBuildWorkspaceIndexesTheRoot(t *testing.T) {
 		t.Error("the root's classes are indexed")
 	}
 	broken := writeProject(t, map[string]string{".tusk-php.json": "{"})
-	if _, _, err := buildWorkspace(broken, "test"); err == nil || !strings.Contains(err.Error(), "loading project metadata") {
+	if _, _, err := buildWorkspace(broken, commandLogger(io.Discard, "test")); err == nil || !strings.Contains(err.Error(), "loading project metadata") {
 		t.Errorf("a configuration that doesn't load stops the build: %v", err)
 	}
 }

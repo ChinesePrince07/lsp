@@ -138,18 +138,21 @@ func emitGraph(g *graph.Graph, format string) error {
 	return nil
 }
 
+// commandLogger is the log of a one-shot subcommand: the workspace build and
+// the rules that fail while it runs. It writes to w, stderr, so stdout carries
+// only the command's output.
+func commandLogger(w io.Writer, command string) *log.Logger {
+	return log.New(w, "["+command+"] ", log.LstdFlags)
+}
+
 // buildWorkspace loads project metadata and builds a fully-indexed workspace for
-// the given root directory. The logger prefix is used for the build logger that
-// writes to stderr. Both runDeps and runIntrospect use this shared helper so that
-// the workspace-build logic lives in one place.
-func buildWorkspace(root, logPrefix string) (*workspace.Bootstrapped, string, error) {
+// the given root directory, logging to logger. Both runDeps and runIntrospect use
+// this shared helper so that the workspace-build logic lives in one place.
+func buildWorkspace(root string, logger *log.Logger) (*workspace.Bootstrapped, string, error) {
 	cfg, framework, profile, err := loadProjectMetadata(root, os.Stderr)
 	if err != nil {
 		return nil, framework, fmt.Errorf("loading project metadata: %w", err)
 	}
-
-	// Use stderr for the build logger so stdout stays clean for command output.
-	logger := log.New(os.Stderr, "["+logPrefix+"] ", log.LstdFlags)
 
 	ws, err := workspace.Build(context.Background(), workspace.Options{
 		RootPath:       root,
@@ -205,7 +208,8 @@ func runIntrospect(args []string) error {
 		}
 	}
 
-	ws, framework, err := buildWorkspace(root, "tusk-php introspect")
+	logger := commandLogger(os.Stderr, "tusk-php introspect")
+	ws, framework, err := buildWorkspace(root, logger)
 	if err != nil {
 		return err
 	}
@@ -223,7 +227,7 @@ func runIntrospect(args []string) error {
 
 	// Run the native rules synchronously, wired as the server wires them, for
 	// a self-consistent dump.
-	findings := session.New(ws, session.Options{}).NativeFindings(uri, source)
+	findings := session.New(ws, session.Options{Logger: logger}).NativeFindings(uri, source)
 
 	v := introspect.ParseVerbosity(*verbosityFlag)
 	in := introspect.Input{
@@ -287,7 +291,7 @@ func runDepsUnused(args []string) error {
 		return fmt.Errorf("invalid --format %q: must be one of text, json", *formatFlag)
 	}
 
-	ws, framework, err := buildWorkspace(root, "tusk-php deps")
+	ws, framework, err := buildWorkspace(root, commandLogger(os.Stderr, "tusk-php deps"))
 	if err != nil {
 		return err
 	}
@@ -382,7 +386,7 @@ func runDepsUsage(args []string) error {
 		return fmt.Errorf("invalid --format %q: must be one of text, json", *formatFlag)
 	}
 
-	ws, _, err := buildWorkspace(root, "tusk-php deps")
+	ws, _, err := buildWorkspace(root, commandLogger(os.Stderr, "tusk-php deps"))
 	if err != nil {
 		return err
 	}

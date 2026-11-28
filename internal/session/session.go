@@ -34,8 +34,9 @@ type Options struct {
 	// it has one, else the file on disk. Blade views read the components
 	// they use through it. Nil reads from disk.
 	Read func(uri string) string
-	// Logger receives the external tools' output (PHPStan, Pint). Nil
-	// discards it.
+	// Logger receives the workspace build's messages, the external tools'
+	// output (PHPStan, Pint) and the failures of native rules. Nil discards
+	// them.
 	Logger *log.Logger
 }
 
