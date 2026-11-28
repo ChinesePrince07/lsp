@@ -178,9 +178,6 @@ func addEnumMembers(uri string, enum *Symbol) {
 // symbol and injects them as virtual children so they appear in completion/hover.
 func addVirtualMembers(uri string, parent *Symbol, resolve func(string) string) {
 	doc := parser.ParseDocBlock(parent.DocComment)
-	if doc == nil {
-		return
-	}
 	fqn := parent.FQN
 
 	indexTypeAliases(parent, doc, resolve)
