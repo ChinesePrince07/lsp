@@ -89,3 +89,11 @@ func TestRenameOfAMethodRenamesTheCallableArraysThatNameIt(t *testing.T) {
 		t.Errorf("only the name inside the quotes is renamed:\n got %v\nwant %v", got, want)
 	}
 }
+
+func TestADestructuringPatternIsNoCallableArray(t *testing.T) {
+	src := "<?php\nnamespace App;\nclass Shop {\n    public function boot($pair) {\n        [$other, 'loaded'] = $pair;\n    }\n    public function loaded() {}\n}\n"
+	a, _ := setupRenameAnalyzer(map[string]string{"file:///Shop.php": src})
+	if loc := a.FindDefinition("file:///Shop.php", src, positionOf(t, src, "loaded'] =")); loc != nil {
+		t.Errorf("a string in a destructuring pattern names no method, got %+v", loc)
+	}
+}

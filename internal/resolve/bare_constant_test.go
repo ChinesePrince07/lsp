@@ -37,7 +37,7 @@ function run(): void {
 		{"User :: make()", `App\User`},
 		{"User::class", `class-string<App\User>`},
 	} {
-		if got := r.ExpressionType(c.expr, ctx).FullString(); got != c.want {
+		if got := r.exprType(c.expr, ctx).FullString(); got != c.want {
 			t.Errorf("ExpressionType(%q) = %q, want %q", c.expr, got, c.want)
 		}
 	}

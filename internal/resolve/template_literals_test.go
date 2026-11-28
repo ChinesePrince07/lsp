@@ -4,7 +4,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Tusk-PHP/lsp/internal/parser"
 	"github.com/Tusk-PHP/lsp/internal/textpos"
 )
 
@@ -60,7 +59,7 @@ function probe($x) {
 `
 
 func TestTemplatesBoundAtTheCallReachClosuresAssertionsAndLiterals(t *testing.T) {
-	r, file, lines := setupGenericsResolverFor(t, templateLiteralsSource)
+	r, file, lines := setupBoxResolver(t, templateLiteralsSource)
 	at := func(needle, v string) textpos.Position {
 		line := lineContaining(t, lines, needle)
 		return textpos.Position{Line: line, Character: strings.LastIndex(lines[line], v) + 1}
@@ -76,13 +75,4 @@ func TestTemplatesBoundAtTheCallReachClosuresAssertionsAndLiterals(t *testing.T)
 			t.Errorf("%s at %q = %q, want %q", c.v, c.line, got, c.want)
 		}
 	}
-}
-
-func setupGenericsResolverFor(t *testing.T, src string) (*Resolver, *parser.FileNode, []string) {
-	t.Helper()
-	r, file, lines := setupBoxResolver(t, src)
-	r.TypedChainResolver = func(req *Resolver, expr, _ string, _ textpos.Position, f *parser.FileNode) ResolvedType {
-		return req.ExpressionType(expr, ExprContext{File: f})
-	}
-	return r, file, lines
 }

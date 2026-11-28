@@ -22,10 +22,7 @@ import (
 	"github.com/Tusk-PHP/lsp/internal/hover"
 	"github.com/Tusk-PHP/lsp/internal/inlayhint"
 	"github.com/Tusk-PHP/lsp/internal/models"
-	"github.com/Tusk-PHP/lsp/internal/parser"
-	"github.com/Tusk-PHP/lsp/internal/resolve"
 	"github.com/Tusk-PHP/lsp/internal/symbols"
-	"github.com/Tusk-PHP/lsp/internal/textpos"
 	"github.com/Tusk-PHP/lsp/internal/workspace"
 )
 
@@ -116,13 +113,10 @@ func New(ws *workspace.Bootstrapped, opts Options) *Session {
 
 	s.hover = hover.NewProvider(ws.Index, ws.Container, ws.Framework)
 	s.hover.SetArrayResolver(arrays)
-	s.hover.SetTypedChainResolver(s.typedExpression)
 
 	s.inlayHint = inlayhint.NewProvider(ws.Index, ws.Container)
 
 	s.analyzer = analyzer.NewAnalyzer(ws.Index, ws.Container)
-	s.analyzer.SetChainResolver(s.expression)
-	s.analyzer.SetTypedChainResolver(s.typedExpression)
 	if ws.RouteIndex != nil {
 		s.analyzer.SetLaravelRouteIndex(ws.RouteIndex)
 	}
@@ -253,18 +247,6 @@ func (s *Session) InlayHints() *inlayhint.Provider { return s.inlayHint }
 // help. A transport adds only what it owns, such as the commands its client
 // can run.
 func (s *Session) Analyzer() *analyzer.Analyzer { return s.analyzer }
-
-// expression gives the class an expression evaluates to, as completion
-// resolves it, for the analyzer, which types method chains the same way.
-func (s *Session) expression(expr, source string, pos textpos.Position, file *parser.FileNode) string {
-	return s.completion.ResolveExpressionType(expr, source, pos, file)
-}
-
-// typedExpression gives an expression's type with its generic arguments, as
-// completion resolves it, for hover, inlay hints and the analyzer.
-func (s *Session) typedExpression(expr, source string, pos textpos.Position, file *parser.FileNode) resolve.ResolvedType {
-	return s.completion.ResolveExpressionTypeTyped(expr, source, pos, file)
-}
 
 // Views resolves Laravel view names, with the project's registered
 // namespaces.

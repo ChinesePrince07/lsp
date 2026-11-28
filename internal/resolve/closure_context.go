@@ -84,10 +84,7 @@ func (r *Resolver) calleeForClosure(site closureCallSite, lines []string, file *
 	switch site.op {
 	case "->", "::":
 		ctx := ExprContext{Lines: lines, Pos: site.at, File: file}
-		rt := r.delegatedType(site.tree, site.receiver, ctx)
-		if rt.IsEmpty() {
-			rt = r.receiverType(site.tree, site.receiver, ctx)
-		}
+		rt := r.receiverType(site.tree, site.receiver, ctx)
 		if rt.IsEmpty() {
 			return nil, ResolvedType{}, false
 		}

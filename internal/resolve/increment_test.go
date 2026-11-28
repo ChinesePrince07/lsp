@@ -80,8 +80,8 @@ func TestIncrementAndDecrementFollowPHP(t *testing.T) {
 		"++$o":       "",
 		"++$missing": "",
 	} {
-		if got := r.ExpressionType(expr, ctx).FullString(); got != want {
-			t.Errorf("ExpressionType(%s) = %q, want %q", expr, got, want)
+		if got := r.exprType(expr, ctx).FullString(); got != want {
+			t.Errorf("exprType(%s) = %q, want %q", expr, got, want)
 		}
 	}
 }

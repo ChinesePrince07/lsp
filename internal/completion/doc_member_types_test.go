@@ -70,7 +70,7 @@ func TestTypingThroughDocMemberTypes(t *testing.T) {
 		{"$author", `App\Support\Author`},
 		{"$id", "int"},
 	} {
-		if got := p.ResolveExpressionTypeTyped(tt.expr, src, protocol.Position{Line: 9}, file).String(); got != tt.want {
+		if got := p.exprTypeAt(tt.expr, src, protocol.Position{Line: 8}, file).String(); got != tt.want {
 			t.Errorf("type of %s = %q, want %q", tt.expr, got, tt.want)
 		}
 	}

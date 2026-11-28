@@ -34,7 +34,7 @@ func TestFunctionCallsResolveOnlyWherePHPLooks(t *testing.T) {
 		{"imported name not found", "make()", imported, ""},
 	} {
 		ctx := ExprContext{Pos: textpos.Position{Line: strings.Count(tc.file, "\n")}, File: parser.ParseFile(tc.file, token.Latest)}
-		if got := r.ExpressionType(tc.expr, ctx).FullString(); got != tc.want {
+		if got := r.exprType(tc.expr, ctx).FullString(); got != tc.want {
 			t.Errorf("%s: %s = %q, want %q", tc.name, tc.expr, got, tc.want)
 		}
 	}

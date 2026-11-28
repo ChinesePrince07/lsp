@@ -97,15 +97,8 @@ func (r *Resolver) assignedType(varName string, t *syntaxTree, a assignment, lin
 	if !isMemberChain(v.expr) {
 		return ResolvedType{}, false
 	}
-	if rt := r.ChainType(text, r.JoinLines(lines), pos, file); !rt.IsEmpty() {
-		return rt, true
-	}
-	if r.ChainResolver != nil {
-		if fqn := r.ChainResolver(r, text, r.JoinLines(lines), pos, file); fqn != "" {
-			return ResolvedType{FQN: fqn}, true
-		}
-	}
-	return ResolvedType{}, false
+	rt := r.typeOf(t, v.expr, nil, ctx)
+	return rt, !rt.IsEmpty()
 }
 
 // varDocType returns the type the doc comment of the statement holding the
@@ -159,7 +152,7 @@ func (r *Resolver) assignedNewType(t *syntaxTree, n *ast.New, ctx ExprContext) (
 	if rt := r.newExpressionType(className, args, ctx); rt.FQN == classFQN && len(rt.Params) > 0 {
 		return rt, true
 	}
-	if argRT := r.ExpressionType(args[0].Expr, ctx); !argRT.IsEmpty() && (argRT.IsGeneric() || argRT.Shape != "") {
+	if argRT := r.typeOf(t, n.Args.Args[0].Value, nil, ctx); !argRT.IsEmpty() && (argRT.IsGeneric() || argRT.Shape != "") {
 		if rt := r.inferConstructorGenerics(classFQN, argRT); !rt.IsEmpty() {
 			return rt, true
 		}
@@ -188,7 +181,7 @@ func (r *Resolver) assignedPlainType(t *syntaxTree, v assignedValue) (string, bo
 	case *ast.Binary, *ast.Unary, *ast.Postfix, *ast.InstanceOf, *ast.Ternary, *ast.Match:
 		return "", true
 	}
-	return "", v.called || len(v.path) > 0 || r.ChainResolver != nil && isMemberChain(v.expr)
+	return "", v.called || len(v.path) > 0 || isMemberChain(v.expr)
 }
 
 func variableOffsets(t *syntaxTree, e *ast.ArrayDimFetch) (origin string, dims []string, ok bool) {
@@ -234,7 +227,7 @@ func (r *Resolver) ternaryType(t *syntaxTree, n *ast.Ternary, ctx ExprContext) R
 	if n.Then == nil {
 		return r.eitherType(t, n.Cond, n.Else, ctx)
 	}
-	then, els := r.valueType(t, n.Then, ctx), r.valueType(t, n.Else, ctx)
+	then, els := r.typeOf(t, n.Then, nil, ctx), r.typeOf(t, n.Else, nil, ctx)
 	if then.IsEmpty() && !then.Nullable || els.IsEmpty() && !els.Nullable {
 		return ResolvedType{}
 	}
@@ -247,7 +240,7 @@ func (r *Resolver) matchType(t *syntaxTree, n *ast.Match, ctx ExprContext) Resol
 		if isThrow(arm.Body) {
 			continue
 		}
-		vt := r.valueType(t, arm.Body, ctx)
+		vt := r.typeOf(t, arm.Body, nil, ctx)
 		if vt.IsEmpty() && !vt.Nullable {
 			return ResolvedType{}
 		}
@@ -257,7 +250,7 @@ func (r *Resolver) matchType(t *syntaxTree, n *ast.Match, ctx ExprContext) Resol
 }
 
 func (r *Resolver) eitherType(t *syntaxTree, left, right ast.Expr, ctx ExprContext) ResolvedType {
-	l, rt := r.valueType(t, left, ctx), r.valueType(t, right, ctx)
+	l, rt := r.typeOf(t, left, nil, ctx), r.typeOf(t, right, nil, ctx)
 	if l.IsEmpty() && !l.Nullable || rt.IsEmpty() && !rt.Nullable {
 		return ResolvedType{}
 	}
@@ -268,13 +261,4 @@ func withoutNull(rt ResolvedType) ResolvedType {
 	out := MakeUnion([]ResolvedType{rt}, false)
 	out.Nullable = false
 	return out
-}
-
-func (r *Resolver) valueType(t *syntaxTree, e ast.Expr, ctx ExprContext) ResolvedType {
-	if isMemberChain(e) && ctx.File != nil {
-		if rt := r.ChainType(t.text(e), r.JoinLines(ctx.Lines), ctx.Pos, ctx.File); !rt.IsEmpty() {
-			return rt
-		}
-	}
-	return r.typeOf(t, e, nil, ctx)
 }

@@ -53,8 +53,8 @@ func TestOperatorsAreTypedFromTheirOperands(t *testing.T) {
 		"@$missing":                "",
 		"(int) $o + 1.5":           "float",
 	} {
-		if got := r.ExpressionType(expr, ctx).FullString(); got != want {
-			t.Errorf("ExpressionType(%s) = %q, want %q", expr, got, want)
+		if got := r.exprType(expr, ctx).FullString(); got != want {
+			t.Errorf("exprType(%s) = %q, want %q", expr, got, want)
 		}
 	}
 }
@@ -123,6 +123,6 @@ func BenchmarkOperatorExpressionType(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := range b.N {
-		r.ExpressionType(exprs[i%len(exprs)], ctx)
+		r.exprType(exprs[i%len(exprs)], ctx)
 	}
 }

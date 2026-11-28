@@ -186,7 +186,7 @@ func TestNewBindsAClassStringTemplateInsideAUnion(t *testing.T) {
 		idx := symbols.NewIndex()
 		idx.IndexFile("file:///box.php", src)
 		ctx := ExprContext{Pos: textpos.Position{Line: 8}, File: parser.ParseFile(src, token.Latest)}
-		if got := NewResolver(idx).ExpressionType("new Box(MyModel::class)", ctx).FullString(); got != want {
+		if got := NewResolver(idx).exprType("new Box(MyModel::class)", ctx).FullString(); got != want {
 			t.Errorf("with @param %s, new Box(MyModel::class) = %q, want %q", param, got, want)
 		}
 	}

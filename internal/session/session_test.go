@@ -9,10 +9,8 @@ import (
 	"testing"
 
 	"github.com/Tusk-PHP/lsp/internal/diagnostics"
-	"github.com/Tusk-PHP/lsp/internal/parser"
 	"github.com/Tusk-PHP/lsp/internal/rule"
 	"github.com/Tusk-PHP/lsp/internal/symbols"
-	"github.com/Tusk-PHP/lsp/internal/textpos"
 	"github.com/Tusk-PHP/lsp/internal/workspace"
 )
 
@@ -128,21 +126,10 @@ func TestOpenFailsOnABrokenConfiguration(t *testing.T) {
 	}
 }
 
-func TestEditorFeaturesShareTheSessionsResolvers(t *testing.T) {
+func TestEditorFeaturesAreBuilt(t *testing.T) {
 	s := newSession(t, Options{})
 	if s.Completion() == nil || s.Hover() == nil || s.InlayHints() == nil || s.Analyzer() == nil {
 		t.Fatal("an editor feature isn't built")
-	}
-	const uri = "file:///probe/Foo.php"
-	src := "<?php\nclass Foo { public function bar(): Foo { return $this; } }\n$foo = new Foo();\n"
-	s.ws.Index.IndexFile(uri, src)
-	file := parser.ParseFileIn(src, s.ws.Index.GrammarOf(uri))
-	pos := textpos.Position{Line: 3, Character: 0}
-	if got := s.expression("$foo->bar()", src, pos, file); got != "Foo" {
-		t.Errorf("expression = %q, want Foo", got)
-	}
-	if got := s.typedExpression("$foo->bar()", src, pos, file); got.FullString() != "Foo" {
-		t.Errorf("typedExpression = %q, want Foo", got.FullString())
 	}
 }
 
