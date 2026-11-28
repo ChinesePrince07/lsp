@@ -174,17 +174,20 @@ func TestClassStringBindingMakeMethodReturn(t *testing.T) {
 	}
 }
 
-func TestExtractClassStringTemplateReadsUnionParts(t *testing.T) {
-	names := map[string]bool{"T": true}
-	for raw, want := range map[string]string{
-		"class-string<T>|T":                          "T",
-		"?class-string<T>":                           "T",
-		"callable(int|string): void|class-string<T>": "T",
-		"array{a: int|T}":                            "",
-		"array<T>|string":                            "",
+func TestNewBindsAClassStringTemplateInsideAUnion(t *testing.T) {
+	for param, want := range map[string]string{
+		"class-string<T>|T":                          "App\\Box<App\\MyModel>",
+		"?class-string<T>":                           "App\\Box<App\\MyModel>",
+		"callable(int|string): void|class-string<T>": "App\\Box<App\\MyModel>",
+		"array{a: int|T}":                            "App\\Box",
+		"array<T>|string":                            "App\\Box",
 	} {
-		if got := extractClassStringTemplate(raw, names); got != want {
-			t.Errorf("extractClassStringTemplate(%q) = %q, want %q", raw, got, want)
+		src := "<?php\nnamespace App;\nclass MyModel {}\n/** @template T of object */\nclass Box {\n    /** @param " + param + " $cls */\n    public function __construct($cls) {}\n}\n"
+		idx := symbols.NewIndex()
+		idx.IndexFile("file:///box.php", src)
+		ctx := ExprContext{Pos: textpos.Position{Line: 8}, File: parser.ParseFile(src, token.Latest)}
+		if got := NewResolver(idx).ExpressionType("new Box(MyModel::class)", ctx).FullString(); got != want {
+			t.Errorf("with @param %s, new Box(MyModel::class) = %q, want %q", param, got, want)
 		}
 	}
 }
