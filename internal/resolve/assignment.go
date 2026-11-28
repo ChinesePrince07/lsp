@@ -107,9 +107,6 @@ func (r *Resolver) assignedType(varName string, t *syntaxTree, v assignedValue, 
 	if rt := r.ChainType(text, r.JoinLines(lines), pos, file); !rt.IsEmpty() {
 		return rt, true
 	}
-	if rt := r.typeOf(t, v.expr, nil, ctx); !rt.IsEmpty() {
-		return rt, true
-	}
 	if r.ChainResolver != nil {
 		if fqn := r.ChainResolver(r, text, r.JoinLines(lines), pos, file); fqn != "" {
 			return ResolvedType{FQN: fqn}, true

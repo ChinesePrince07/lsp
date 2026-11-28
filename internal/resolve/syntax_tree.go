@@ -201,13 +201,9 @@ func (t *syntaxTree) callArgList(args *ast.ArgList) []CallArg {
 	out := make([]CallArg, 0, len(args.Args)+1)
 	for _, a := range args.Args {
 		arg := CallArg{Spread: a.Unpack, node: a.Value, tree: t}
-		switch {
-		case a.Placeholder:
-			arg.Expr = "?"
-		case a.Value != nil:
+		arg.Expr = "?"
+		if !a.Placeholder {
 			arg.Expr = t.text(a.Value)
-		default:
-			continue
 		}
 		if a.Name != nil {
 			arg.Name = t.text(a.Name)
