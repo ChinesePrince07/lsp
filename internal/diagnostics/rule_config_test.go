@@ -5,6 +5,7 @@ import (
 
 	frameworklaravel "github.com/Tusk-PHP/lsp/internal/framework/laravel"
 	"github.com/Tusk-PHP/lsp/internal/parser"
+	"github.com/Tusk-PHP/lsp/internal/php/ast"
 	"github.com/Tusk-PHP/lsp/internal/rule"
 )
 
@@ -99,7 +100,7 @@ User::where('missing_column', 1)->with('missingRelation')->get();
 
 func builderProvider(t *testing.T, rules string) *Provider {
 	p := providerWithRules(t, rules)
-	p.BuilderModelResolver = func(prefix, method, source string, line int, file *parser.FileNode) frameworklaravel.QueriedModel {
+	p.BuilderModelResolver = func(*parser.FileNode, ast.Expr) frameworklaravel.QueriedModel {
 		return frameworklaravel.QueriedModel{FQN: `App\Models\User`}
 	}
 	p.BuilderMemberChecker = &missingMembers{}
@@ -225,12 +226,12 @@ func TestReanalyzeSavedKeepsASaveStoredMeanwhile(t *testing.T) {
 	p.AnalyzeOnSave(uri, builderSource)
 	resolve := p.BuilderModelResolver
 	saved := false
-	p.BuilderModelResolver = func(prefix, method, source string, line int, file *parser.FileNode) frameworklaravel.QueriedModel {
+	p.BuilderModelResolver = func(file *parser.FileNode, receiver ast.Expr) frameworklaravel.QueriedModel {
 		if !saved {
 			saved = true
 			p.AnalyzeOnSave(uri, resaved)
 		}
-		return resolve(prefix, method, source, line, file)
+		return resolve(file, receiver)
 	}
 	cfg := *p.settings.Load().cfg
 	p.SetConfig(&cfg)
@@ -249,9 +250,9 @@ func TestSetConfigWithTheConfigurationInUseKeepsTheSavedFindings(t *testing.T) {
 	p.AnalyzeOnSave(uri, builderSource)
 	resolve := p.BuilderModelResolver
 	reanalyzed := false
-	p.BuilderModelResolver = func(prefix, method, source string, line int, file *parser.FileNode) frameworklaravel.QueriedModel {
+	p.BuilderModelResolver = func(file *parser.FileNode, receiver ast.Expr) frameworklaravel.QueriedModel {
 		reanalyzed = true
-		return resolve(prefix, method, source, line, file)
+		return resolve(file, receiver)
 	}
 	p.SetConfig(p.settings.Load().cfg)
 	p.ReanalyzeSaved()

@@ -92,12 +92,10 @@ func New(ws *workspace.Bootstrapped, opts Options) *Session {
 	s.diag.Blade = s.blade
 	if ws.ViewData != nil {
 		s.viewTypes = &frameworklaravel.ViewTypes{
-			Data:  ws.ViewData,
-			Index: ws.Index,
-			Read:  read,
-			Resolve: func(expr, source string, file *parser.FileNode, line, col int) string {
-				return engine.Resolver().ExpressionClass(expr, source, textpos.Position{Line: line, Character: col}, file)
-			},
+			Data:     ws.ViewData,
+			Index:    ws.Index,
+			Read:     read,
+			Resolver: engine.Resolver,
 		}
 		s.diag.ViewTypes = s.viewTypes
 	}

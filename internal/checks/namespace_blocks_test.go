@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/Tusk-PHP/lsp/internal/parser"
+	"github.com/Tusk-PHP/lsp/internal/php/ast"
 	"github.com/Tusk-PHP/lsp/internal/php/token"
 	"github.com/Tusk-PHP/lsp/internal/symbols"
 )
@@ -117,7 +118,7 @@ function f() { Plain::known(); Plain::missing(); Mode::On; Mode::label(); Mode::
 namespace B;
 class Other {}
 `
-	checker := &UnknownMemberRule{TypeResolver: func(string, string, int, int, *parser.FileNode) string { return "" }}
+	checker := &UnknownMemberRule{TypeResolver: func(*parser.FileNode, ast.Expr) string { return "" }}
 	got := unknownMemberMessages(checker.Check(parser.ParseFile(source, token.Latest), source, symbols.NewIndex()))
 	want := []string{"Unknown member 'missing' on 'Plain'", "Unknown member 'Off' on 'Mode'"}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {

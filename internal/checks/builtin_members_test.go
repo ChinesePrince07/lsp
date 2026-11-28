@@ -14,12 +14,12 @@ func unknownMembersOn(t *testing.T, typ, call string) []Finding {
 	idx.RegisterBuiltinsForProfile(symbols.BuiltinProfile{PHPVersion: "8.4"})
 	idx.MarkReady()
 	src := "<?php\nfunction f(\\" + typ + " $it): void {\n    $it->" + call + ";\n}\n"
-	rule := &UnknownMemberRule{TypeResolver: func(expr, _ string, _, _ int, _ *parser.FileNode) string {
+	rule := &UnknownMemberRule{TypeResolver: typesByText(func(expr string) string {
 		if expr == "$it" {
 			return typ
 		}
 		return ""
-	}}
+	})}
 	return rule.Check(parser.ParseFile(src, token.Latest), src, idx)
 }
 

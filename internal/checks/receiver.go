@@ -6,6 +6,10 @@ import (
 	"github.com/Tusk-PHP/lsp/internal/symbols"
 )
 
+// TypeResolver gives the type of an expression node of file, written as the
+// class names it can be ("" when it can't be worked out).
+type TypeResolver func(file *parser.FileNode, e ast.Expr) string
+
 type receiver struct {
 	node   ast.Expr
 	static bool
@@ -30,14 +34,14 @@ func (r receiver) className(file *parser.FileNode, index *symbols.Index) (string
 	return classNamed(r.text, r.line, r.col, file, index)
 }
 
-func (r receiver) classLikes(source string, file *parser.FileNode, index *symbols.Index, typeResolver func(string, string, int, int, *parser.FileNode) string) []string {
+func (r receiver) classLikes(file *parser.FileNode, index *symbols.Index, typeResolver TypeResolver) []string {
 	if name, ok := r.className(file, index); ok {
 		return []string{name}
 	}
 	if typeResolver == nil {
 		return nil
 	}
-	return resolvedClassLikes(typeResolver(r.text, source, r.line, r.col, file), file, index)
+	return resolvedClassLikes(typeResolver(file, r.node), file, index)
 }
 
 func (f *fileSyntax) onThis(e ast.Expr) bool {

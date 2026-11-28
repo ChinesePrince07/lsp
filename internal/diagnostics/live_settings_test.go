@@ -10,6 +10,7 @@ import (
 	frameworklaravel "github.com/Tusk-PHP/lsp/internal/framework/laravel"
 	"github.com/Tusk-PHP/lsp/internal/framework/laravel/blade"
 	"github.com/Tusk-PHP/lsp/internal/parser"
+	"github.com/Tusk-PHP/lsp/internal/php/ast"
 	"github.com/Tusk-PHP/lsp/internal/rule"
 	"github.com/Tusk-PHP/lsp/internal/symbols"
 )
@@ -135,12 +136,12 @@ func TestAnalyzeOnSaveFollowsSettingsChangedDuringTheRun(t *testing.T) {
 	}
 	resolve := p.BuilderModelResolver
 	changed := false
-	p.BuilderModelResolver = func(prefix, method, source string, line int, file *parser.FileNode) frameworklaravel.QueriedModel {
+	p.BuilderModelResolver = func(file *parser.FileNode, receiver ast.Expr) frameworklaravel.QueriedModel {
 		if !changed {
 			changed = true
 			p.SetConfig(&strict)
 		}
-		return resolve(prefix, method, source, line, file)
+		return resolve(file, receiver)
 	}
 	p.AnalyzeOnSave(uri, builderSource)
 	if !changed {
@@ -166,12 +167,12 @@ func TestReanalyzeSavedFollowsSettingsChangedDuringTheRun(t *testing.T) {
 	}
 	resolve := p.BuilderModelResolver
 	changed := false
-	p.BuilderModelResolver = func(prefix, method, source string, line int, file *parser.FileNode) frameworklaravel.QueriedModel {
+	p.BuilderModelResolver = func(file *parser.FileNode, receiver ast.Expr) frameworklaravel.QueriedModel {
 		if !changed {
 			changed = true
 			p.SetConfig(&off)
 		}
-		return resolve(prefix, method, source, line, file)
+		return resolve(file, receiver)
 	}
 	p.SetConfig(&errors)
 	p.ReanalyzeSaved()
