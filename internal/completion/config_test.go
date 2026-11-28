@@ -298,7 +298,11 @@ func TestConfigResultContext(t *testing.T) {
 	} {
 		source := "<?php\n" + code
 		ctx := sourcectx.NewDocument("file:///test.php", source, phpparser.OnlyGrammar(token.Latest)).At(protocol.Position{Line: 1, Character: len(code)})
-		if got := configResultContext(ctx); !reflect.DeepEqual(got, want) {
+		var got *configResultArrayContext
+		if dim, ok := ctx.StringDim(); ok {
+			got = configResultContext(ctx.File.Source, dim)
+		}
+		if !reflect.DeepEqual(got, want) {
 			t.Errorf("%q: got %#v, want %#v", code, got, want)
 		}
 	}
