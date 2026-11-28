@@ -71,21 +71,7 @@ vendor/mage-os/framework/Cache/Backend/Decorator/AbstractDecorator.php	unknown-m
 vendor/mage-os/framework/Cache/Backend/Decorator/Compression.php	unknown-member	Unknown member 'load' on 'Zend_Cache_Backend'
 vendor/mage-os/framework/Cache/Backend/Decorator/Compression.php	unknown-member	Unknown member 'save' on 'Zend_Cache_Backend'
 vendor/mage-os/framework/Cache/Backend/Eaccelerator.php	unused-variable	Variable $data is assigned but never read
-vendor/mage-os/framework/Cache/Frontend/Adapter/SymfonyAdapters/RedisLuaHelper.php	builtin-unavailable	Class 'RedisException' requires ext-redis
-vendor/mage-os/framework/Cache/Frontend/Adapter/SymfonyAdapters/RedisLuaHelper.php	builtin-unavailable	Class 'RedisException' requires ext-redis
-vendor/mage-os/framework/Cache/Frontend/Adapter/SymfonyAdapters/RedisLuaHelper.php	builtin-unavailable	Class 'RedisException' requires ext-redis
-vendor/mage-os/framework/Cache/Frontend/Adapter/SymfonyAdapters/RedisLuaHelper.php	builtin-unavailable	Class 'RedisException' requires ext-redis
-vendor/mage-os/framework/Cache/Frontend/Adapter/SymfonyAdapters/RedisLuaHelper.php	builtin-unavailable	Class 'RedisException' requires ext-redis
-vendor/mage-os/framework/Cache/Frontend/Adapter/SymfonyAdapters/RedisLuaHelper.php	builtin-unavailable	Class 'RedisException' requires ext-redis
-vendor/mage-os/framework/Cache/Frontend/Adapter/SymfonyAdapters/RedisLuaHelper.php	builtin-unavailable	Class 'RedisException' requires ext-redis
 vendor/mage-os/framework/Cache/Frontend/Adapter/SymfonyAdapters/RedisTagAdapter.php	builtin-unavailable	Class 'Redis' requires ext-redis
-vendor/mage-os/framework/Cache/Frontend/Adapter/SymfonyAdapters/RedisTagAdapter.php	builtin-unavailable	Class 'Redis' requires ext-redis
-vendor/mage-os/framework/Cache/Frontend/Adapter/SymfonyAdapters/RedisTagAdapter.php	builtin-unavailable	Class 'RedisCluster' requires ext-redis
-vendor/mage-os/framework/Cache/Frontend/Adapter/SymfonyAdapters/RedisTagAdapter.php	builtin-unavailable	Class 'RedisException' requires ext-redis
-vendor/mage-os/framework/Cache/Frontend/Adapter/SymfonyAdapters/RedisTagAdapter.php	builtin-unavailable	Class 'RedisException' requires ext-redis
-vendor/mage-os/framework/Cache/Frontend/Adapter/SymfonyAdapters/RedisTagAdapter.php	builtin-unavailable	Class 'RedisException' requires ext-redis
-vendor/mage-os/framework/Cache/Frontend/Adapter/SymfonyAdapters/RedisTagAdapter.php	builtin-unavailable	Class 'RedisException' requires ext-redis
-vendor/mage-os/framework/Cache/Frontend/Adapter/SymfonyAdapters/RedisTagAdapter.php	builtin-unavailable	Class 'RedisException' requires ext-redis
 vendor/mage-os/framework/Cache/Frontend/Adapter/SymfonyAdapters/RedisTagAdapter.php	builtin-unavailable	Class 'RedisException' requires ext-redis
 vendor/mage-os/framework/Cache/Frontend/Adapter/SymfonyAdapters/RedisTagAdapter.php	unused-private-constant	Private constant 'RedisTagAdapter::LUA_MAX_CSTACK' is never used
 vendor/mage-os/framework/Cache/Frontend/Adapter/SymfonyAdapters/TagAdapterInterface.php	unused-import	Unused import 'Psr\Cache\CacheItemPoolInterface'
@@ -120,8 +106,6 @@ vendor/mage-os/framework/HTTP/Client/Socket.php	unused-private-property	Private 
 vendor/mage-os/framework/HTTP/Client/Socket.php	unused-private-property	Private property 'Socket::$_redirectCount' is never used
 vendor/mage-os/framework/HTTP/Client/Socket.php	unused-variable	Variable $response is assigned but never read
 vendor/mage-os/framework/Image/Adapter/ImageMagick.php	builtin-unavailable	Class 'ImagickDraw' requires ext-imagick
-vendor/mage-os/framework/Image/Adapter/ImageMagick.php	builtin-unavailable	Class 'ImagickException' requires ext-imagick
-vendor/mage-os/framework/Image/Adapter/ImageMagick.php	builtin-unavailable	Class 'ImagickException' requires ext-imagick
 vendor/mage-os/framework/Image/Adapter/ImageMagick.php	builtin-unavailable	Class 'ImagickPixel' requires ext-imagick
 vendor/mage-os/framework/Image/Adapter/ImageMagick.php	builtin-unavailable	Class 'ImagickPixel' requires ext-imagick
 vendor/mage-os/framework/Image/Adapter/ImageMagick.php	builtin-unavailable	Class 'ImagickPixel' requires ext-imagick
