@@ -85,9 +85,6 @@ func forEachDocType(doc string, keep func(value string) bool, fn func(ts int, ty
 		}
 		parser.ForEachDocTagType(doc[at+1:j], value, func(start int, typ string) {
 			ts := j + start
-			if ts < i {
-				return
-			}
 			fn(ts, typ)
 			i = max(i, ts+len(typ))
 		})
