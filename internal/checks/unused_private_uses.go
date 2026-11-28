@@ -150,11 +150,7 @@ func (c *useCollector) dynamicMethod(tokens []parser.Token, at int) {
 // isMemberName reports whether the name at tokens[i] follows `->`, `::` or
 // `function`, so it names a member rather than a language construct.
 func isMemberName(tokens []parser.Token, i int) bool {
-	prev := parser.PrevSignificant(tokens, i-1)
-	if prev < 0 {
-		return false
-	}
-	switch tokens[prev].Kind {
+	switch tokenAt(tokens, parser.PrevSignificant(tokens, i-1)).Kind {
 	case parser.TokenArrow, parser.TokenDoubleColon, parser.TokenFunction:
 		return true
 	}
@@ -307,10 +303,10 @@ func endsName(tokens []parser.Token, at int) bool {
 // ownReceiver reports whether the access at tokens[arrow] is on $this.
 func ownReceiver(tokens []parser.Token, arrow int) bool {
 	before := parser.PrevSignificant(tokens, arrow-1)
-	if before >= 0 && tokens[before].Kind == parser.TokenQuestion {
+	if tokenAt(tokens, before).Kind == parser.TokenQuestion {
 		before = parser.PrevSignificant(tokens, before-1)
 	}
-	if before < 0 || !isThis(tokens[before]) {
+	if !isThis(tokenAt(tokens, before)) {
 		return false
 	}
 	prev := parser.PrevSignificant(tokens, before-1)
@@ -335,7 +331,7 @@ func nextSignificant(tokens []parser.Token, from int) int {
 }
 
 func tokenAt(tokens []parser.Token, i int) parser.Token {
-	if i < len(tokens) {
+	if i >= 0 && i < len(tokens) {
 		return tokens[i]
 	}
 	return parser.Token{Kind: parser.TokenEOF}
