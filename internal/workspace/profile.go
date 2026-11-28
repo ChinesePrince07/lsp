@@ -126,15 +126,13 @@ func (ws *Bootstrapped) Profile() symbols.BuiltinProfile {
 	return *ws.profile.Load()
 }
 
-func (ws *Bootstrapped) SetProfile(profile symbols.BuiltinProfile) (bool, error) {
+func (ws *Bootstrapped) SetProfile(profile symbols.BuiltinProfile) bool {
 	ws.profileMu.Lock()
 	defer ws.profileMu.Unlock()
 	if ws.Profile().Equal(profile) {
-		return false, nil
+		return false
 	}
-	if err := ws.Index.ReplaceBuiltins(profile); err != nil {
-		return false, fmt.Errorf("replace the builtins for PHP %s %v: %w", profile.PHPVersion, profile.Extensions, err)
-	}
+	ws.Index.ReplaceBuiltins(profile)
 	ws.profile.Store(&profile)
-	return true, nil
+	return true
 }

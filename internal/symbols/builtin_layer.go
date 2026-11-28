@@ -20,12 +20,9 @@ func (p BuiltinProfile) Equal(other BuiltinProfile) bool {
 	return a.PHPVersion == b.PHPVersion && slices.Equal(a.Extensions, b.Extensions) && a.Grammars == b.Grammars
 }
 
-func (idx *Index) ReplaceBuiltins(profile BuiltinProfile) error {
+func (idx *Index) ReplaceBuiltins(profile BuiltinProfile) {
 	profile = normalizeBuiltinProfile(profile)
-	entries, err := stubs.BuiltinPHPForProfile(stubs.Profile{PHPVersion: profile.PHPVersion, Extensions: profile.Extensions})
-	if err != nil {
-		return err
-	}
+	entries := stubs.BuiltinPHPForProfile(stubs.Profile{PHPVersion: profile.PHPVersion, Extensions: profile.Extensions})
 	uris := make([]string, len(entries))
 	decls := make([][]*Symbol, len(entries))
 	grammars := make([]token.Version, len(entries))
@@ -52,7 +49,6 @@ func (idx *Index) ReplaceBuiltins(profile BuiltinProfile) error {
 		idx.fileSource[uris[i]] = indexedText{text: entry.Content, from: SourceBuiltin, grammar: grammars[i]}
 		idx.addDeclarationsLocked(uris[i], decls[i], SourceBuiltin)
 	}
-	return nil
 }
 
 func (idx *Index) declaredOverBuiltinLocked(sym *Symbol) bool {

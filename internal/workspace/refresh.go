@@ -152,9 +152,7 @@ func (ws *Bootstrapped) Refresh(r Refresh) (Refreshed, error) {
 		ws.AnalyzeModels()
 	}
 	if profile {
-		if err := ws.refreshProfile(&out); err != nil {
-			errs = append(errs, err)
-		}
+		ws.refreshProfile(&out)
 	}
 	if len(out.Files) > 0 || out.Composer {
 		ws.Container.Analyze()
@@ -171,13 +169,11 @@ func (ws *Bootstrapped) applyConfig(cfg *config.Config, editorOwns func(path str
 	return nil
 }
 
-func (ws *Bootstrapped) refreshProfile(out *Refreshed) error {
+func (ws *Bootstrapped) refreshProfile(out *Refreshed) {
 	cfg := ws.Config()
 	timeout := time.Duration(cfg.PHPDetectTimeoutMs) * time.Millisecond
 	out.Profile, out.ProfileSource = ResolveBuiltinProfileWithConfig(ws.RootPath, cfg.PHPBinary, timeout, cfg, nil)
-	changed, err := ws.SetProfile(out.Profile)
-	out.ProfileChanged = changed
-	return err
+	out.ProfileChanged = ws.SetProfile(out.Profile)
 }
 
 func (r Refresh) editorOwns(path string) bool {
