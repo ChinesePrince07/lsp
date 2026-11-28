@@ -505,10 +505,7 @@ func (idx *Index) addDeclarationsLocked(uri string, decls []*Symbol, src SymbolS
 func (idx *Index) addDeclarationLocked(uri string, sym *Symbol, src SymbolSource) {
 	var previous *Symbol
 	if src == SourceBuiltin && sym.Kind.IsClassLike() {
-		previous = idx.symbols[sym.FQN]
-		if sym.Kind == KindClass {
-			previous = idx.builtinLocked(sym.FQN)
-		}
+		previous = idx.builtinLocked(sym.FQN)
 	}
 	idx.addSymbolWithSource(uri, sym, src)
 	if !sym.Kind.IsClassLike() {
