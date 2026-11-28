@@ -15,7 +15,6 @@ import (
 	"github.com/Tusk-PHP/lsp/internal/phparray"
 	"github.com/Tusk-PHP/lsp/internal/symbols"
 	"github.com/Tusk-PHP/lsp/internal/textpos"
-	"github.com/Tusk-PHP/lsp/internal/types"
 )
 
 // maxResolveDepth is the maximum re-entrancy depth for ResolveVariableType and
@@ -311,71 +310,6 @@ func (r *Resolver) MemberTypeResolved(member *symbols.Symbol, file *parser.FileN
 	return r.MemberTypeForCall(member, file, callerFQN, typeContext, nil)
 }
 
-// pickBestUnionPart selects the most informative part from a union type string.
-// Prefers parts with generic syntax (Builder<static>) over bare types (Category).
-// Skips null/void/mixed. For "Builder<static>|Category", returns "Builder<static>".
-func PickBestUnionPart(union string) string {
-	// Split union respecting < > nesting
-	var parts []string
-	depth := 0
-	start := 0
-	for i := 0; i < len(union); i++ {
-		switch union[i] {
-		case '<':
-			depth++
-		case '>':
-			depth--
-		case '|':
-			if depth == 0 {
-				parts = append(parts, strings.TrimSpace(union[start:i]))
-				start = i + 1
-			}
-		}
-	}
-	parts = append(parts, strings.TrimSpace(union[start:]))
-
-	// Prefer the first part with generics; otherwise first non-null part
-	var bestGeneric, bestPlain string
-	for _, p := range parts {
-		p = strings.TrimPrefix(p, "\\")
-		if p == "" || p == "null" || p == "void" || p == "mixed" {
-			continue
-		}
-		if strings.Contains(p, "<") && bestGeneric == "" {
-			bestGeneric = p
-		}
-		if bestPlain == "" {
-			bestPlain = p
-		}
-	}
-	if bestGeneric != "" {
-		return bestGeneric
-	}
-	return bestPlain
-}
-
-// hasNullInUnion checks if a union type string contains "null" as one of its parts.
-func HasNullInUnion(union string) bool {
-	depth := 0
-	start := 0
-	for i := 0; i < len(union); i++ {
-		switch union[i] {
-		case '<':
-			depth++
-		case '>':
-			depth--
-		case '|':
-			if depth == 0 {
-				if strings.TrimSpace(union[start:i]) == "null" {
-					return true
-				}
-				start = i + 1
-			}
-		}
-	}
-	return strings.TrimSpace(union[start:]) == "null"
-}
-
 // resolveTypeParam resolves a type name that could be static/self/$this,
 // a template parameter name (TModel), or a regular class name.
 func resolveTypeParam(r *Resolver, name, staticFQN string, templateSubst map[string]ResolvedType, file *parser.FileNode) string {
@@ -667,33 +601,19 @@ func (r *Resolver) MemberType(member *symbols.Symbol, file *parser.FileNode) str
 	default:
 		return ""
 	}
-	typeName = r.expandTypeAliases(typeName, ownerFQN, file)
-	if typeName == "" || typeName == "void" || typeName == "mixed" {
+	rt := r.parseType(r.expandTypeAliases(typeName, ownerFQN, file))
+	switch rt.FQN {
+	case "", "void", "mixed":
 		return ""
-	}
-	if fields := types.ParseArrayShape(typeName); len(fields) > 0 {
+	case "array":
 		return "array"
-	}
-	if typeName == "self" || typeName == "static" || typeName == "$this" {
+	case "self", "static", "$this":
 		return member.ParentFQN
 	}
-	// Strip leading backslash for FQN types from docblocks
-	typeName = strings.TrimPrefix(typeName, "\\")
-	// Strip generic type parameters: Builder<static> → Builder
-	if idx := strings.IndexByte(typeName, '<'); idx > 0 {
-		typeName = typeName[:idx]
+	if rt.Qualified {
+		return rt.FQN
 	}
-	// Handle union types: take the first non-null type
-	if strings.Contains(typeName, "|") {
-		for _, part := range strings.Split(typeName, "|") {
-			part = strings.TrimSpace(part)
-			if part != "" && part != "null" && part != "void" && part != "mixed" {
-				typeName = part
-				break
-			}
-		}
-	}
-	return r.ResolveClassName(typeName, file)
+	return r.ResolveClassName(rt.FQN, file)
 }
 
 // ResolveVariableTypeTyped infers the type of a variable preserving generic context.

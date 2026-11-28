@@ -196,6 +196,28 @@ class Foo {
 		findings := checker.Check(file, source, nil)
 		hasFinding(t, findings, "redundant-union-member", "covered by 'iterable'")
 	})
+
+	t.Run("nullable type not flagged", func(t *testing.T) {
+		source := `<?php
+class Foo {
+    public function bar(?string $x): ?int {}
+}
+`
+		file := parser.ParseFile(source, token.Latest)
+		findings := checker.Check(file, source, nil)
+		assertNoFindings(t, findings)
+	})
+
+	t.Run("repeated intersection flagged", func(t *testing.T) {
+		source := `<?php
+class Foo {
+    public function bar((A&B)|(A&B) $x): void {}
+}
+`
+		file := parser.ParseFile(source, token.Latest)
+		findings := checker.Check(file, source, nil)
+		hasFinding(t, findings, "redundant-union-member", "Duplicate type '(A & B)'")
+	})
 }
 
 func hasFinding(t *testing.T, findings []Finding, code, msgSubstr string) {
