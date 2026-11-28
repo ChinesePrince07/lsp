@@ -14,6 +14,7 @@ import (
 	"github.com/Tusk-PHP/lsp/internal/checks"
 	"github.com/Tusk-PHP/lsp/internal/completion"
 	"github.com/Tusk-PHP/lsp/internal/config"
+	"github.com/Tusk-PHP/lsp/internal/container"
 	"github.com/Tusk-PHP/lsp/internal/diagnostics"
 	frameworklaravel "github.com/Tusk-PHP/lsp/internal/framework/laravel"
 	"github.com/Tusk-PHP/lsp/internal/framework/laravel/blade"
@@ -76,7 +77,7 @@ func New(ws *workspace.Bootstrapped, opts Options) *Session {
 
 	s := &Session{ws: ws}
 	cfg := ws.Config()
-	engine := diagnostics.TypeEngine(ws.Index, ws.Container)
+	engine := container.NewEngine(ws.Index, ws.Container)
 
 	s.diag = diagnostics.NewProvider(ws.Index, ws.Framework, ws.RootPath, logger, cfg)
 	s.diag.ResolveTypes(ws.Container)
@@ -119,7 +120,7 @@ func New(ws *workspace.Bootstrapped, opts Options) *Session {
 	s.hover.SetArrayResolver(arrays)
 	s.hover.SetTypedChainResolver(s.typedExpression)
 
-	s.inlayHint = inlayhint.NewProvider(ws.Index)
+	s.inlayHint = inlayhint.NewProvider(ws.Index, ws.Container)
 
 	s.analyzer = analyzer.NewAnalyzer(ws.Index, ws.Container)
 	s.analyzer.SetChainResolver(s.expression)
