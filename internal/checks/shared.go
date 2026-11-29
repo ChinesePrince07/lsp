@@ -19,6 +19,7 @@ type Shared struct {
 	parsed      bool
 	significant []parser.Token
 	syntax      *fileSyntax
+	file        *parser.FileNode
 }
 
 // parse returns the parse of source, done once per Shared and source. The
@@ -56,13 +57,19 @@ func (s *Shared) significantTokens(source string) []parser.Token {
 
 // ParseFile parses source within grammars into the declarations the rules
 // take, and keeps the syntax tree they came from for the rules that read it,
-// so the file is parsed once.
+// so the file is parsed once. Asked again for the same source, it returns
+// the declarations it built.
 func (s *Shared) ParseFile(source string, grammars phpparser.GrammarRange) *parser.FileNode {
-	tree := parser.ParseTreeIn(source, grammars)
-	if s != nil {
-		s.syntax = &fileSyntax{src: source, tree: tree, lines: ast.NewLines(source)}
+	if s == nil {
+		return parser.ParseFileIn(source, grammars)
 	}
-	return parser.FileNodeOf(source, tree)
+	if s.file != nil && s.syntax != nil && s.syntax.src == source {
+		return s.file
+	}
+	tree := parser.ParseTreeIn(source, grammars)
+	s.syntax = &fileSyntax{src: source, tree: tree, lines: ast.NewLines(source)}
+	s.file = parser.FileNodeOf(source, tree)
+	return s.file
 }
 
 func (s *Shared) tree(source string, grammar token.Version) *fileSyntax {

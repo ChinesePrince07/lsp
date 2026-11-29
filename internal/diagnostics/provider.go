@@ -141,7 +141,7 @@ func (p *Provider) analyze(uri, source string, withSaveRules bool) []Diagnostic 
 	}
 	p.mu.RUnlock()
 	if withSaveRules {
-		diags = append(diags, p.saveDiagnostics(cfg, uri, source)...)
+		diags = append(diags, p.saveDiagnostics(cfg, uri, source, shared)...)
 	}
 
 	// Soft-mode the unknown-* rules until the workspace + composer index has
@@ -254,7 +254,7 @@ func toTemplate(doc *blade.Document, diags []Diagnostic) []Diagnostic {
 func (p *Provider) AnalyzeOnSave(uri, source string) {
 	for {
 		current := p.settings.Load()
-		diags := p.saveDiagnostics(current.cfg, uri, source)
+		diags := p.saveDiagnostics(current.cfg, uri, source, &checks.Shared{})
 		p.mu.Lock()
 		stored := p.storeSavedLocked(uri, source, diags, current)
 		p.mu.Unlock()
@@ -274,13 +274,13 @@ func (p *Provider) storeSavedLocked(uri, source string, diags []Diagnostic, unde
 }
 
 // saveDiagnostics runs the rules that wait for a save.
-func (p *Provider) saveDiagnostics(cfg *config.Config, uri, source string) []Diagnostic {
+func (p *Provider) saveDiagnostics(cfg *config.Config, uri, source string, shared *checks.Shared) []Diagnostic {
 	var doc *blade.Document
 	if workspace.IsBlade(uri) {
 		doc = blade.CompileWith(source, blade.CompileOptions{Vars: p.ViewTypes.For(uri).BladeVars(), Custom: p.bladeCustom()})
 		source = doc.PHP
 	}
-	diags := toDiagnostics(cfg, p.runRules(cfg, SaveRules(p.ruleOptions(doc != nil, false)), parser.ParseFileIn(source, p.index.GrammarOf(uri)), source))
+	diags := toDiagnostics(cfg, p.runRules(cfg, SaveRules(p.ruleOptions(doc != nil, false), shared), shared.ParseFile(source, p.index.GrammarOf(uri)), source))
 	if doc != nil {
 		diags = toTemplate(doc, diags)
 	}
@@ -369,7 +369,7 @@ func (p *Provider) reanalyzeStale() bool {
 	}
 	p.mu.RUnlock()
 	for _, s := range stale {
-		diags := p.saveDiagnostics(current.cfg, s.uri, s.source)
+		diags := p.saveDiagnostics(current.cfg, s.uri, s.source, &checks.Shared{})
 		p.mu.Lock()
 		if found, ok := p.saveResults[s.uri]; ok && found.gen == s.gen {
 			p.storeSavedLocked(s.uri, s.source, diags, current)

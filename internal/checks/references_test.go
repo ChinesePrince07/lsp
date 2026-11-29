@@ -175,3 +175,15 @@ class C {
 		t.Errorf("got %v, want %v", got, want)
 	}
 }
+
+func TestSharedParseFileParsesASourceOnce(t *testing.T) {
+	src := "<?php\nfunction f() {}\n"
+	shared := &Shared{}
+	first := shared.ParseFile(src, phpparser.AnyGrammar())
+	if again := shared.ParseFile(src, phpparser.AnyGrammar()); again != first {
+		t.Errorf("the same source was parsed twice")
+	}
+	if other := shared.ParseFile(src+"function g() {}\n", phpparser.AnyGrammar()); other == first || len(other.Functions) != 2 {
+		t.Errorf("a new source kept the old declarations: %+v", other)
+	}
+}
