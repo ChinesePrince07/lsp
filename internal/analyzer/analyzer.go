@@ -257,6 +257,14 @@ func (a *Analyzer) symbolTarget(r *resolve.Resolver, uri, source string, ctx *so
 		return definitionTarget{}
 	}
 
+	if ctx.Callback != nil {
+		owner, method := callbackMethod(r, &ctx.NameContext, source)
+		if method == nil {
+			return definitionTarget{}
+		}
+		return definitionTarget{sym: method, owner: a.index.Lookup(method.ParentFQN), receiver: owner.BaseFQN(), loc: symbolLocation(method)}
+	}
+
 	// Check for -> or :: access (method/property on a class)
 	if ctx.AccessKind != sourcectx.AccessNone {
 		owner := r.AccessOwnerType(ctx.JoinedLine, ctx.JoinedWordStart, source, pos, file)
@@ -727,6 +735,10 @@ func (a *Analyzer) FindAllReferences(uri, source string, pos protocol.Position, 
 func (a *Analyzer) resolveSymbolAt(r *resolve.Resolver, ctx *sourcectx.NameContext, source string) *symbols.Symbol {
 	if ctx == nil || ctx.SymbolText == "" {
 		return nil
+	}
+	if ctx.Callback != nil {
+		_, method := callbackMethod(r, ctx, source)
+		return method
 	}
 	word, file, pos := ctx.SymbolText, ctx.File, ctx.Position
 	if file != nil {

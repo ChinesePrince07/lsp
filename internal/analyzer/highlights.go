@@ -51,12 +51,19 @@ func spelledLike(tok parser.Token, target *symbols.Symbol) bool {
 	case parser.TokenVariable:
 		return target.Kind == symbols.KindProperty && tok.Value[1:] == name
 	case parser.TokenIdentifier:
-		if foldsCase(target.Kind) {
-			return strings.EqualFold(tok.Value, name)
-		}
-		return tok.Value == name
+		return writtenAs(tok.Value, target.Kind, name)
+	case parser.TokenStringLiteral:
+		value, ok := parser.ConstantString(tok)
+		return ok && target.Kind == symbols.KindMethod && writtenAs(value, target.Kind, name)
 	}
 	return false
+}
+
+func writtenAs(written string, kind symbols.SymbolKind, name string) bool {
+	if foldsCase(kind) {
+		return strings.EqualFold(written, name)
+	}
+	return written == name
 }
 
 func namedArgumentLabel(tokens []parser.Token, i int) bool {

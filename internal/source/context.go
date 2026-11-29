@@ -59,6 +59,7 @@ type NameContext struct {
 	File            *parser.FileNode
 	Called          bool
 	FunctionCall    bool
+	Callback        *Callback
 }
 
 type CursorContext struct {
@@ -156,6 +157,7 @@ func (d *Document) NameAt(pos protocol.Position) *NameContext {
 		File:            d.file,
 		Called:          called,
 		FunctionCall:    called && accessKind == AccessNone,
+		Callback:        callbackAt(d.result.Tokens, d.lines, wordRange),
 	}
 }
 

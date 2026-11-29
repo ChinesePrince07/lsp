@@ -109,7 +109,12 @@ func (a *Analyzer) occurrencesInDocument(r *resolve.Resolver, target referenceTa
 			continue
 		}
 		rng := tokenRange(tok)
-		if tok.Kind == parser.TokenVariable && !follows(tokens, i, parser.TokenDoubleColon) {
+		if tok.Kind == parser.TokenStringLiteral {
+			rng = protocol.Range{Start: protocol.Position{Line: tok.Line, Character: tok.Column + 1}, End: protocol.Position{Line: tok.Line, Character: rng.End.Character - 1}}
+			if ctx := doc.NameAt(rng.Start); ctx.Callback == nil || !target.is(a.resolveSymbolAt(r, ctx, source)) {
+				continue
+			}
+		} else if tok.Kind == parser.TokenVariable && !follows(tokens, i, parser.TokenDoubleColon) {
 			if !slices.Contains(decls, rng) {
 				continue
 			}
