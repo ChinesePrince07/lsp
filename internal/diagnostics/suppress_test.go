@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/Tusk-PHP/lsp/internal/config"
+	"github.com/Tusk-PHP/lsp/internal/rule"
 	"github.com/Tusk-PHP/lsp/internal/symbols"
 	"github.com/Tusk-PHP/lsp/internal/textpos"
 )
@@ -164,5 +165,18 @@ func TestIgnoreRulesWithoutPathApplyOutsideTheRoot(t *testing.T) {
 	diags := p.Analyze("file:///abs/run.php", "<?php\nfunction f() {\n    echo $x;\n    missing();\n}\n")
 	if len(diags) != 1 || diags[0].Code != "unknown-function" {
 		t.Errorf("the code rule applies without a root, the path rule doesn't: %+v", diags)
+	}
+}
+
+func TestNativeFindingsKeepSuppressedFindings(t *testing.T) {
+	p := newTestProvider()
+	p.index.MarkReady()
+	source := "<?php\nfunction run() {\n    echo $first; // @tusk-ignore\n}\n"
+	if got := codesAt(p.Analyze("file:///tmp/run.php", source)); len(got) != 0 {
+		t.Fatalf("Analyze drops the suppressed finding, got %v", got)
+	}
+	findings := p.NativeFindings("file:///tmp/run.php", source)
+	if len(findings) != 1 || findings[0].Code != rule.UndefinedVariable || findings[0].StartLine != 2 {
+		t.Errorf("NativeFindings reports the raw undefined-variable on line 2, got %+v", findings)
 	}
 }
