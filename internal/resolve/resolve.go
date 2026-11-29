@@ -62,6 +62,7 @@ type Resolver struct {
 	active map[string]bool
 	cuts   int
 	file   *fileState
+	lines  []string
 }
 
 // NewEngine returns an Engine over index with no hooks set.

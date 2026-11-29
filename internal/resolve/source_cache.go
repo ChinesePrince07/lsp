@@ -198,18 +198,21 @@ func sameLines(a, b []string) bool {
 }
 
 func (r *Resolver) fileOfLines(lines []string) *fileState {
-	if r.file != nil && sameLines(r.file.lines, lines) {
+	if r.file != nil && len(lines) == len(r.lines) && (len(lines) == 0 || &lines[0] == &r.lines[0]) {
 		return r.file
 	}
-	r.file = r.files.ofLines(lines)
+	if r.file == nil || !sameLines(r.file.lines, lines) {
+		r.file = r.files.ofLines(lines)
+	}
+	r.lines = lines
 	return r.file
 }
 
 func (r *Resolver) fileOfSource(source string) *fileState {
-	if r.file != nil && r.file.source == source {
-		return r.file
+	if r.file == nil || r.file.source != source {
+		r.file = r.files.ofSource(source)
+		r.lines = r.file.lines
 	}
-	r.file = r.files.ofSource(source)
 	return r.file
 }
 

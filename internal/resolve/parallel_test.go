@@ -167,6 +167,28 @@ func TestFreshResolverFindsLinesSplitFromACachedSource(t *testing.T) {
 	}
 }
 
+func TestOneResolverFollowsTheLinesItIsHanded(t *testing.T) {
+	r := NewEngine(symbols.NewIndex()).Resolver()
+	source := sourceOfSize("handed", 4<<10)
+	split := strings.Split(source, "\n")
+	first := r.fileOfLines(split)
+	if r.fileOfLines(split) != first || r.fileOfLines(strings.Split(source, "\n")) != first {
+		t.Fatal("the same lines, split once or again, are the same file")
+	}
+	edited := strings.Split(source, "\n")
+	edited[3] = "$b = 2;"
+	if got := r.fileOfLines(edited); got == first || got.source != strings.Join(edited, "\n") {
+		t.Fatal("lines of the same length with other text are another file")
+	}
+	other := sourceOfSize("other", 4<<10)
+	if r.fileOfSource(other).source != other {
+		t.Fatal("a source is its own file")
+	}
+	if r.fileOfLines(split) != first {
+		t.Error("after switching to a source, the first lines find their file again")
+	}
+}
+
 func TestVariablesResolveWithoutAnIndex(t *testing.T) {
 	source := "<?php\nfunction f() {\n    $a = new \\DateTime();\n    return $a;\n}\n"
 	r := NewResolver(nil)
@@ -243,6 +265,17 @@ func BenchmarkFreshResolverOnABigFile(b *testing.B) {
 		b.ReportAllocs()
 		for b.Loop() {
 			e.Resolver().ResolveVariableTypeTyped("$a", lines, pos, file)
+		}
+	})
+	b.Run("split-once-many-variables", func(b *testing.B) {
+		end := textpos.Position{Line: len(lines) - 3, Character: 0}
+		b.ReportAllocs()
+		for b.Loop() {
+			r := e.Resolver()
+			fresh := SplitLines(source)
+			for k := range 50 {
+				r.ResolveVariableTypeTyped("$pad"+strconv.Itoa(k), fresh, end, file)
+			}
 		}
 	})
 	b.Run("split-per-request", func(b *testing.B) {
