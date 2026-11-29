@@ -6,6 +6,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/Tusk-PHP/lsp/internal/parser"
 	"github.com/Tusk-PHP/lsp/internal/php/token"
@@ -200,27 +202,31 @@ func TestVariablesResolveWithoutAnIndex(t *testing.T) {
 }
 
 func TestParallelRaisesAWorkersPanicOnTheCaller(t *testing.T) {
-	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(4))
-	var calls atomic.Int32
-	defer func() {
-		p, ok := recover().(*workerPanic)
-		if !ok {
-			t.Fatal("the panic reaches the caller as a workerPanic")
-		}
-		if p.value != "boom" || !strings.Contains(p.Error(), "boom") || len(p.stack) == 0 {
-			t.Errorf("the panic keeps its value and the worker's stack: %v", p)
-		}
-		if n := calls.Load(); n == 10000 {
-			t.Error("a panic stops the calls not yet started")
-		}
-	}()
-	NewEngine(symbols.NewIndex()).Parallel(10000, func(_ *Resolver, i int) {
-		calls.Add(1)
-		if i == 10 {
-			panic("boom")
-		}
+	synctest.Test(t, func(t *testing.T) {
+		const workers, panicking = 4, 10
+		defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(workers))
+		var calls atomic.Int32
+		defer func() {
+			p, ok := recover().(*workerPanic)
+			if !ok {
+				t.Fatal("the panic reaches the caller as a workerPanic")
+			}
+			if p.value != "boom" || !strings.Contains(p.Error(), "boom") || len(p.stack) == 0 {
+				t.Errorf("the panic keeps its value and the worker's stack: %v", p)
+			}
+			if n, started := calls.Load(), int32((panicking/workers+1)*workers); n > started {
+				t.Errorf("a panic stops the calls not yet started: %d calls, want at most the %d of the panicking round", n, started)
+			}
+		}()
+		NewEngine(symbols.NewIndex()).Parallel(10000, func(_ *Resolver, i int) {
+			calls.Add(1)
+			if i == panicking {
+				panic("boom")
+			}
+			time.Sleep(time.Second)
+		})
+		t.Fatal("Parallel returned after a worker panicked")
 	})
-	t.Fatal("Parallel returned after a worker panicked")
 }
 
 func BenchmarkResolveManyFiles(b *testing.B) {
