@@ -110,6 +110,35 @@ func TestUpdateDropsTheBindingsOfADeletedProvider(t *testing.T) {
 	}
 }
 
+func TestUpdateOfABatchReplacesEveryChangedSourceAndReportsTheUnreadable(t *testing.T) {
+	root := t.TempDir()
+	app := writeProjectFile(t, root, "app/Providers/AppServiceProvider.php", laravelProvider("AppServiceProvider", "payments", `App\Stripe`))
+	mail := writeProjectFile(t, root, "app/Providers/MailServiceProvider.php", laravelProvider("MailServiceProvider", "mailer", `App\Smtp`))
+	queue := writeProjectFile(t, root, "app/Providers/QueueServiceProvider.php", laravelProvider("QueueServiceProvider", "jobs", `App\Redis`))
+	broken := filepath.Join(root, "app", "Providers", "Broken.php")
+	model := writeProjectFile(t, root, "app/Models/User.php", "<?php\nnamespace App\\Models;\nclass User {}\n")
+	ca := NewContainerAnalyzer(symbols.NewIndex(), root, "laravel")
+	ca.Analyze()
+
+	writeProjectFile(t, root, "app/Providers/AppServiceProvider.php", laravelProvider("AppServiceProvider", "reports", `App\Reports`))
+	writeProjectFile(t, root, "app/Providers/MailServiceProvider.php", laravelProvider("MailServiceProvider", "mailer", `App\Ses`))
+	if err := os.Remove(queue); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(broken, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	err := ca.Update(app, mail, queue, broken, model)
+	if err == nil || !strings.Contains(err.Error(), "re-read container bindings from "+broken) {
+		t.Fatalf("Update = %v, want a read error naming %s", err, broken)
+	}
+	for abstract, want := range map[string]string{"payments": "", "reports": `App\Reports`, "mailer": `App\Ses`, "jobs": ""} {
+		if got := concreteOf(ca, abstract); got != want {
+			t.Errorf("%s = %q, want %q", abstract, got, want)
+		}
+	}
+}
+
 func TestAnalyzeForgetsBindingsTheProjectNoLongerDeclares(t *testing.T) {
 	root := t.TempDir()
 	writeProjectFile(t, root, "app/Providers/AppServiceProvider.php", laravelProvider("AppServiceProvider", "payments", `App\Stripe`))
@@ -333,7 +362,7 @@ func TestAStaleReadDoesNotReplaceANewerUpdate(t *testing.T) {
 	root := t.TempDir()
 	path := writeProjectFile(t, root, "app/Providers/AppServiceProvider.php", laravelProvider("AppServiceProvider", "payments", `App\Stripe`))
 	ca := NewContainerAnalyzer(symbols.NewIndex(), root, "laravel")
-	stale, err := ca.read(path, phaseLaravelProvider)
+	stale, err := ca.read(ca.seq.Add(1), path, phaseLaravelProvider)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -341,7 +370,7 @@ func TestAStaleReadDoesNotReplaceANewerUpdate(t *testing.T) {
 	if err := ca.Update(path); err != nil {
 		t.Fatal(err)
 	}
-	ca.store(path, stale)
+	ca.store(map[string]source{path: stale})
 	if ca.LookupBinding("reports") == nil || ca.LookupBinding("payments") != nil {
 		t.Errorf("bindings %v, want the newer update's", ca.GetBindings())
 	}

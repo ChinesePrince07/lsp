@@ -78,25 +78,33 @@ func (ca *ContainerAnalyzer) storeAll(seq uint64, found map[string]source) {
 	ca.view.Store(ca.rebuild())
 }
 
-// Update re-reads one file after it changed on disk and replaces only that
-// file's contribution to the bindings. A file the bindings are not read from
-// is ignored; a file that no longer exists drops its contribution.
-func (ca *ContainerAnalyzer) Update(path string) error {
-	path = filepath.Clean(path)
-	phase, ok := ca.phaseOf(path)
-	if !ok {
-		return nil
+// Update re-reads the given files after they changed on disk and replaces
+// only their contributions to the bindings, rebuilding the merged view once.
+// Files the bindings are not read from are ignored; a file that no longer
+// exists drops its contribution.
+func (ca *ContainerAnalyzer) Update(paths ...string) error {
+	seq := ca.seq.Add(1)
+	changed := make(map[string]source, len(paths))
+	var errs []error
+	for _, path := range paths {
+		path = filepath.Clean(path)
+		phase, ok := ca.phaseOf(path)
+		if !ok {
+			continue
+		}
+		src, err := ca.read(seq, path, phase)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		changed[path] = src
 	}
-	src, err := ca.read(path, phase)
-	if err != nil {
-		return err
-	}
-	ca.store(path, src)
-	return nil
+	ca.store(changed)
+	return errors.Join(errs...)
 }
 
-func (ca *ContainerAnalyzer) read(path string, phase sourcePhase) (source, error) {
-	src := source{seq: ca.seq.Add(1), phase: phase}
+func (ca *ContainerAnalyzer) read(seq uint64, path string, phase sourcePhase) (source, error) {
+	src := source{seq: seq, phase: phase}
 	content, err := os.ReadFile(path)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
@@ -108,13 +116,18 @@ func (ca *ContainerAnalyzer) read(path string, phase sourcePhase) (source, error
 	return src, nil
 }
 
-func (ca *ContainerAnalyzer) store(path string, src source) {
-	ca.sourcesMu.Lock()
-	defer ca.sourcesMu.Unlock()
-	if current, ok := ca.sources[path]; ok && current.seq > src.seq {
+func (ca *ContainerAnalyzer) store(changed map[string]source) {
+	if len(changed) == 0 {
 		return
 	}
-	ca.sources[path] = src
+	ca.sourcesMu.Lock()
+	defer ca.sourcesMu.Unlock()
+	for path, src := range changed {
+		if current, ok := ca.sources[path]; ok && current.seq > src.seq {
+			continue
+		}
+		ca.sources[path] = src
+	}
 	ca.view.Store(ca.rebuild())
 }
 
@@ -195,18 +208,22 @@ func (ca *ContainerAnalyzer) parse(phase sourcePhase, path, content string) cont
 }
 
 func (ca *ContainerAnalyzer) rebuild() *bindingSet {
+	type entry struct {
+		path string
+		source
+	}
 	set := newBindingSet(defaultBindings(ca.framework))
-	paths := make([]string, 0, len(ca.sources))
+	entries := make([]entry, 0, len(ca.sources))
 	for path, src := range ca.sources {
 		if src.contribution != nil {
-			paths = append(paths, path)
+			entries = append(entries, entry{path, src})
 		}
 	}
-	slices.SortFunc(paths, func(a, b string) int {
-		return cmp.Or(cmp.Compare(ca.sources[a].phase, ca.sources[b].phase), compareWalkOrder(a, b))
+	slices.SortFunc(entries, func(a, b entry) int {
+		return cmp.Or(cmp.Compare(a.phase, b.phase), compareWalkOrder(a.path, b.path))
 	})
-	for _, path := range paths {
-		ca.sources[path].contribution.apply(set)
+	for _, e := range entries {
+		e.contribution.apply(set)
 	}
 	set.resolveAliases()
 	return set

@@ -159,10 +159,8 @@ func (ws *Bootstrapped) Refresh(r Refresh) (Refreshed, error) {
 	if profile {
 		ws.refreshProfile(&out)
 	}
-	for _, path := range slices.Concat(sources, others) {
-		if err := ws.Container.Update(path); err != nil {
-			errs = append(errs, err)
-		}
+	if err := ws.Container.Update(slices.Concat(sources, others)...); err != nil {
+		errs = append(errs, err)
 	}
 	return out, errors.Join(errs...)
 }
