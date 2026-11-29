@@ -152,6 +152,9 @@ class C {
             ->missingOnNextLine();
         if ($this->other instanceof Unknown) { $this->other->gone(); }
         $this->post->nope();
+        if (isset($this->post->draft) || $this->post->unguarded ?? false) {}
+        echo "{$this->post->interpolated()}";
+        $this->post -> spaced();
         $a = $this->post->missingOffset['k'] ?? null;
         $b = $this->post->missingOwner->deeper ?? null;
     }
@@ -160,6 +163,9 @@ class C {
 	got := unknownMemberMessages(checkUnknownMembers(t, map[string]string{"$this->post": `App\Post`, "$this->other": `App\Post`}, decl, source))
 	want := []string{
 		"Unknown member 'nope' on 'Post'",
+		"Unknown member 'unguarded' on 'Post'",
+		"Unknown member 'interpolated' on 'Post'",
+		"Unknown member 'spaced' on 'Post'",
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v, want %v", got, want)
