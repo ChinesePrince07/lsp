@@ -188,11 +188,15 @@ func symfonyEntities(index *symbols.Index) []indexedEntity {
 	seen := make(map[string]bool)
 	var result []indexedEntity
 	for _, uri := range index.GetAllFileURIs() {
-		content, err := os.ReadFile(symbols.URIToPath(uri))
-		if err != nil || !strings.Contains(string(content), doctrineMapping[:len(doctrineMapping)-1]) {
+		raw, err := os.ReadFile(symbols.URIToPath(uri))
+		if err != nil {
 			continue
 		}
-		for _, entity := range doctrineEntities(parser.ParseFileIn(string(content), index.GrammarOf(uri))) {
+		content := string(raw)
+		if !strings.Contains(content, doctrineMapping[:len(doctrineMapping)-1]) {
+			continue
+		}
+		for _, entity := range doctrineEntities(parser.ParseFileIn(content, index.GrammarOf(uri))) {
 			sym := index.Lookup(entity.fqn)
 			if sym == nil || seen[entity.fqn] {
 				continue
