@@ -271,6 +271,26 @@ func TestYAMLAndPHPConfigAliasesResolveAlike(t *testing.T) {
 	}
 }
 
+func TestYAMLShorthandAliasResolvesToItsTarget(t *testing.T) {
+	set := applied(parseSymfonyServicesYAML("/app/config/services.yaml", `services:
+    App\Mailer:
+        shared: false
+    App\MailerInterface: '@App\Mailer'
+    app.mailer: "@App\MailerInterface"
+    app.literal: '@@not-a-reference'
+`))
+	for id, want := range map[string]ServiceBinding{
+		`App\MailerInterface`: {Concrete: `App\Mailer`, Alias: `App\Mailer`},
+		"app.mailer":          {Concrete: `App\Mailer`, Alias: `App\MailerInterface`},
+		"app.literal":         {Concrete: "app.literal", Singleton: true},
+	} {
+		b := set.bindings[id]
+		if b == nil || b.Concrete != want.Concrete || b.Alias != want.Alias || b.Singleton != want.Singleton {
+			t.Errorf("%s = %+v, want concrete %q, alias %q, singleton %v", id, b, want.Concrete, want.Alias, want.Singleton)
+		}
+	}
+}
+
 func TestSymfonyServicesYAMLReadsOnlyServiceDefinitions(t *testing.T) {
 	set := applied(parseSymfonyServicesYAML("/app/config/services.yaml", `parameters:
     locale: en

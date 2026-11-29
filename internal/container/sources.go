@@ -350,6 +350,11 @@ type serviceDefinition struct {
 	tags    []string
 }
 
+func (d *serviceDefinition) setAlias(target string) {
+	d.alias = target
+	d.class = cmp.Or(d.class, target)
+}
+
 type serviceDefinitions []serviceDefinition
 
 func (defs serviceDefinitions) apply(set *bindingSet) {

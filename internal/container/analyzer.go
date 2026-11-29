@@ -392,7 +392,11 @@ func parseSymfonyServicesYAML(path, content string) serviceDefinitions {
 			if !shouldTrackSymfonyServiceID(serviceID) {
 				continue
 			}
-			defs = append(defs, serviceDefinition{id: serviceID, source: path, at: textpos.Position{Line: lineNo, Character: indent}})
+			def := serviceDefinition{id: serviceID, source: path, at: textpos.Position{Line: lineNo, Character: indent}}
+			if target, ok := yamlServiceReference(yamlMappingValue(trimmed)); ok {
+				def.setAlias(target)
+			}
+			defs = append(defs, def)
 			current = len(defs) - 1
 			continue
 		}
@@ -411,13 +415,12 @@ func parseSymfonyServicesYAML(path, content string) serviceDefinitions {
 		if !isMapping {
 			continue
 		}
-		value := normalizeYAMLScalar(strings.TrimSpace(trimmed[strings.Index(trimmed, ":")+1:]))
+		value := yamlMappingValue(trimmed)
 		switch key {
 		case "class":
 			def.class = value
 		case "alias":
-			def.alias = value
-			def.class = cmp.Or(def.class, value)
+			def.setAlias(value)
 		case "shared":
 			def.sharing = sharingShared
 			if value == "false" {
@@ -600,6 +603,18 @@ func parseYAMLMappingKey(trimmed string) (string, bool) {
 		return "", false
 	}
 	return strings.TrimSpace(trimmed[:idx]), true
+}
+
+func yamlMappingValue(trimmed string) string {
+	return normalizeYAMLScalar(trimmed[strings.Index(trimmed, ":")+1:])
+}
+
+func yamlServiceReference(value string) (string, bool) {
+	target, ok := strings.CutPrefix(value, "@")
+	if !ok || target == "" || strings.HasPrefix(target, "@") {
+		return "", false
+	}
+	return target, true
 }
 
 func normalizeYAMLScalar(s string) string {
