@@ -91,3 +91,12 @@ interface_exists($dynamic); trait_exists(Other::CONSTANT); enum_exists($x::class
 		}
 	}
 }
+
+func TestExtensionGuardsAreReadOncePerFile(t *testing.T) {
+	syntax := newFileSyntax("<?php\nif (extension_loaded('gd')) {}\n", token.Latest)
+	syntax.extensionGuards()
+	kept := syntax.guards
+	if g := syntax.extensionGuards(); kept == nil || syntax.guards != kept || !g.covers("gd_info") {
+		t.Errorf("the guards were read again or lost: %+v", g)
+	}
+}

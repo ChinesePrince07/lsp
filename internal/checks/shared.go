@@ -83,10 +83,11 @@ func (s *Shared) tree(source string, grammar token.Version) *fileSyntax {
 }
 
 type fileSyntax struct {
-	src   string
-	tree  *ast.File
-	lines ast.Lines
-	refs  *references
+	src    string
+	tree   *ast.File
+	lines  ast.Lines
+	refs   *references
+	guards *extensionGuards
 }
 
 func (f *fileSyntax) references() *references {

@@ -18,7 +18,14 @@ type extensionGuards struct {
 // counts for all of it: WordPress checks extension_loaded('imagick') in one
 // method and uses Imagick in every other method of the class.
 func (f *fileSyntax) extensionGuards() extensionGuards {
-	var g extensionGuards
+	if f.guards == nil {
+		f.guards = f.collectExtensionGuards()
+	}
+	return *f.guards
+}
+
+func (f *fileSyntax) collectExtensionGuards() *extensionGuards {
+	g := &extensionGuards{}
 	for _, call := range f.references().calls {
 		fn := strings.ToLower(strings.TrimPrefix(f.text(call.name), "\\"))
 		if !extensionGuardFuncs[fn] || len(call.args.Args) == 0 {
