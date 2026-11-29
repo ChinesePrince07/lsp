@@ -1,8 +1,12 @@
 package lsp
 
 import (
+	"slices"
 	"testing"
 	"time"
+
+	"github.com/Tusk-PHP/lsp/internal/document"
+	"github.com/Tusk-PHP/lsp/internal/parser"
 )
 
 func TestHandleSemanticTokensFull(t *testing.T) {
@@ -227,5 +231,38 @@ func TestHandleSemanticTokensFullAdvertisedInCapabilities(t *testing.T) {
 		if !typeSet[expected] {
 			t.Errorf("expected token type %q in legend, got %v", expected, tokenTypes)
 		}
+	}
+}
+
+func TestSemanticTokensMarkEachNamespaceDeclarationsLastSegment(t *testing.T) {
+	type at struct{ line, char, length int }
+	for _, tc := range []struct {
+		name, source string
+		want         []at
+	}{
+		{"statements", "<?php\nRoute::namespace('Admin');\nnamespace App\\Models;\nclass A {}\nnamespace Lib;\n",
+			[]at{{2, 14, len("Models")}, {4, 10, len("Lib")}}},
+		{"braced global block", "<?php\nnamespace App {\n}\nnamespace {\n}\n", []at{{1, 10, len("App")}}},
+		{"name at the end of the file", "<?php\nnamespace App\\Tail", []at{{1, 14, len("Tail")}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data := buildSemanticTokens(parser.New().Parse(tc.source), document.NewColumns(tc.source, document.UTF16))
+			var got []at
+			line, char := 0, 0
+			for i := 0; i+4 < len(data); i += 5 {
+				if data[i] > 0 {
+					line += int(data[i])
+					char = int(data[i+1])
+				} else {
+					char += int(data[i+1])
+				}
+				if data[i+3] == semTokNamespace {
+					got = append(got, at{line, char, int(data[i+2])})
+				}
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("namespace tokens = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }

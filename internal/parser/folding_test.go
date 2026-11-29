@@ -90,3 +90,19 @@ func assertNoFoldRange(t *testing.T, ranges []FoldingRange, startLine, endLine i
 		}
 	}
 }
+
+func TestNamespaceCallsStartNoNamespaceFold(t *testing.T) {
+	source := `<?php
+use App\Http\Controllers\HomeController;
+
+Route::namespace('Admin');
+$router->namespace('Api');
+
+Route::get('/', [HomeController::class, 'index']);
+`
+	for _, got := range ExtractFoldingRanges(source) {
+		if got.StartLine == 3 || got.StartLine == 4 {
+			t.Errorf("a namespace call folds as a namespace: %#v", got)
+		}
+	}
+}

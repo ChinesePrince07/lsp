@@ -180,30 +180,23 @@ func buildSemanticTokens(pr *parser.ParseResult, cols *document.Columns) []uint3
 		return pos
 	}
 
-	// Namespace
-	if pr.Namespace != "" {
-		for _, tok := range pr.Tokens {
-			if tok.Kind == parser.TokenNamespace {
-				col := findIdentCol(tok.Line, "namespace")
-				if col > 0 {
-					nsName := pr.Namespace
-					// Only the last segment as identifier
-					if idx := strings.LastIndex(nsName, "\\"); idx >= 0 {
-						nsName = nsName[idx+1:]
-					}
-					t := semToken{
-						line:      tok.Line,
-						startChar: col,
-						length:    len(nsName),
-						tokenType: semTokNamespace,
-						modifiers: semModDeclaration,
-					}
-					covered[coveredKey{t.line, t.startChar, t.startChar + t.length}] = true
-					tokens = append(tokens, t)
-					break
-				}
-			}
+	for i, tok := range pr.Tokens {
+		if tok.Kind != parser.TokenNamespace || !parser.IsNamespaceDeclaration(pr.Tokens, i) {
+			continue
 		}
+		last, ok := lastNameSegment(pr.Tokens, i+1)
+		if !ok {
+			continue
+		}
+		t := semToken{
+			line:      last.Line,
+			startChar: last.Column,
+			length:    len(last.Value),
+			tokenType: semTokNamespace,
+			modifiers: semModDeclaration,
+		}
+		covered[coveredKey{t.line, t.startChar, t.startChar + t.length}] = true
+		tokens = append(tokens, t)
 	}
 
 	// Classes
@@ -469,4 +462,19 @@ func findParamCol(pr *parser.ParseResult, startLine, endLine int, name string) i
 		}
 	}
 	return -1
+}
+
+func lastNameSegment(tokens []parser.Token, from int) (parser.Token, bool) {
+	var last parser.Token
+	found := false
+	for i := parser.NextSignificant(tokens, from); i >= 0 && isNamePart(tokens[i].Kind); i = parser.NextSignificant(tokens, i+1) {
+		if tokens[i].Kind == parser.TokenIdentifier {
+			last, found = tokens[i], true
+		}
+	}
+	return last, found
+}
+
+func isNamePart(kind parser.TokenKind) bool {
+	return kind == parser.TokenIdentifier || kind == parser.TokenBackslash
 }

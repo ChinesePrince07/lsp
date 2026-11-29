@@ -66,6 +66,9 @@ func ExtractFoldingRanges(source string) []FoldingRange {
 			}
 			appendFoldRange(&ranges, result.Lines, startLine, endLine, FoldingRangeKindComment)
 		case TokenNamespace:
+			if !IsNamespaceDeclaration(result.Tokens, i) {
+				continue
+			}
 			if tokenSequenceContains(result.Tokens, i+1, TokenOpenBrace, TokenSemicolon) == TokenOpenBrace {
 				pending = &pendingFold{startLine: tok.Line}
 			} else {
