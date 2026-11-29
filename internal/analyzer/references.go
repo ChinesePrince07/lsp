@@ -23,9 +23,6 @@ import (
 // source is its virtual PHP and its locations are positions in that PHP, which
 // the caller maps back; locations in other templates are mapped here.
 func (a *Analyzer) findSymbolOccurrences(r *resolve.Resolver, sym *symbols.Symbol, readDocument func(string) string, uri, source string) References {
-	if symbols.IsBuiltin(sym) {
-		return References{}
-	}
 	target := a.referenceTargetOf(sym)
 	locs := target.declarations()
 	sources := make(map[string]string)
