@@ -311,3 +311,26 @@ func TestReferencesCarryTheSourcesTheyWereFoundIn(t *testing.T) {
 		t.Error("a file without references carries no source")
 	}
 }
+
+func TestReferencesAtNoWordFindNothing(t *testing.T) {
+	sources := map[string]string{
+		"file:///user.php": "<?php\nnamespace App;\n\nclass User {}\n",
+	}
+	a, reader := setupRenameAnalyzer(sources)
+	refs := a.References("file:///user.php", sources["file:///user.php"], protocol.Position{Line: 2, Character: 0}, reader)
+	if len(refs.Locations) != 0 || len(refs.Sources) != 0 {
+		t.Errorf("a blank line has no references, got %+v", refs)
+	}
+}
+
+func TestReferencesToAnUnresolvedNameFindNothing(t *testing.T) {
+	sources := map[string]string{
+		"file:///repo.php":   "<?php\nclass Repo {\n    public function save() {}\n}\n",
+		"file:///caller.php": "<?php\nsave;\n",
+	}
+	a, reader := setupRenameAnalyzer(sources)
+	refs := a.References("file:///caller.php", sources["file:///caller.php"], protocol.Position{Line: 1, Character: 1}, reader)
+	if len(refs.Locations) != 0 || len(refs.Sources) != 0 {
+		t.Errorf("a name that resolves to nothing has no references and reads no sources, got %+v", refs)
+	}
+}
