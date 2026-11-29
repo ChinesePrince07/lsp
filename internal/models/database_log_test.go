@@ -3,10 +3,13 @@
 package models
 
 import (
+	"bufio"
 	"bytes"
 	"database/sql"
+	"encoding/binary"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"os"
@@ -112,5 +115,105 @@ func TestLiveSchemaErrorsKeepOnlyTheDriversErrorClass(t *testing.T) {
 		if !errors.Is(err, tc.err) {
 			t.Errorf("the driver's error stays reachable: %v", tc.err)
 		}
+	}
+}
+
+func postgresServerThatRefusesQueries(t *testing.T) string {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = l.Close() })
+	go func() {
+		for {
+			conn, err := l.Accept()
+			if err != nil {
+				return
+			}
+			go servePostgresRefusingQueries(conn)
+		}
+	}()
+	return strconv.Itoa(l.Addr().(*net.TCPAddr).Port)
+}
+
+func servePostgresRefusingQueries(conn net.Conn) {
+	defer conn.Close()
+	r := bufio.NewReader(conn)
+	var size [4]byte
+	if _, err := io.ReadFull(r, size[:]); err != nil {
+		return
+	}
+	if _, err := io.CopyN(io.Discard, r, int64(binary.BigEndian.Uint32(size[:]))-4); err != nil {
+		return
+	}
+	readyForQuery := postgresMessage('Z', []byte("I"))
+	authenticationOK := postgresMessage('R', []byte{0, 0, 0, 0})
+	if _, err := conn.Write(append(authenticationOK, readyForQuery...)); err != nil {
+		return
+	}
+	refusal := postgresMessage('E', []byte("SERROR\x00C42501\x00Mpermission denied for schema secret_schema\x00\x00"))
+	for {
+		kind, err := r.ReadByte()
+		if err != nil {
+			return
+		}
+		if _, err := io.ReadFull(r, size[:]); err != nil {
+			return
+		}
+		if _, err := io.CopyN(io.Discard, r, int64(binary.BigEndian.Uint32(size[:]))-4); err != nil {
+			return
+		}
+		var reply []byte
+		switch kind {
+		case 'Q':
+			reply = append(postgresMessage('I', nil), readyForQuery...)
+		case 'S':
+			reply = append(refusal, readyForQuery...)
+		case 'X':
+			return
+		default:
+			continue
+		}
+		if _, err := conn.Write(reply); err != nil {
+			return
+		}
+	}
+}
+
+func postgresMessage(kind byte, body []byte) []byte {
+	msg := make([]byte, 5, 5+len(body))
+	msg[0] = kind
+	binary.BigEndian.PutUint32(msg[1:], uint32(4+len(body)))
+	return append(msg, body...)
+}
+
+func TestALiveSchemaThatConnectsButCannotBeReadSaysSo(t *testing.T) {
+	port := postgresServerThatRefusesQueries(t)
+	env := map[string]string{"DB_CONNECTION": "pgsql", "DB_HOST": "127.0.0.1", "DB_PORT": port, "DB_DATABASE": "secret_db_name", "DB_USERNAME": "secret_user", "DB_PASSWORD": "secret_password"}
+	root := t.TempDir()
+	var dotenv strings.Builder
+	for key, value := range env {
+		fmt.Fprintf(&dotenv, "%s=%s\n", key, value)
+	}
+	if err := os.WriteFile(filepath.Join(root, ".env"), []byte(dotenv.String()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	schema, err := ScanSchema(root, "laravel", nil, log.New(&out, "", 0), NewSchemaCache())
+	if err != nil || schema.Source == SchemaSourceLive {
+		t.Fatalf("the fallback schema is used: %+v, %v", schema, err)
+	}
+	logged := out.String()
+	if !strings.Contains(logged, "could not read the schema: PostgreSQL error 42501") {
+		t.Errorf("the failed read is logged by its step and the server's error code: %q", logged)
+	}
+	for key, value := range env {
+		if strings.Contains(logged, value) {
+			t.Errorf("the log shows %s: %q", key, logged)
+		}
+	}
+	if strings.Contains(logged, "secret_schema") {
+		t.Errorf("the log shows the server's message: %q", logged)
 	}
 }
