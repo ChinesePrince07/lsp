@@ -326,7 +326,7 @@ func TestAttributeArgs(t *testing.T) {
 class C {}
 `, token.Latest)
 	a, b := file.Classes[0].Attributes[0].Args, file.Classes[0].Attributes[1].Args
-	if got := a.String(); got != "'first', name:'x', ...$rest" {
+	if got := a.String(); got != "'first', name: 'x', ...$rest" {
 		t.Errorf("A args: %q", got)
 	}
 	for _, c := range []struct {

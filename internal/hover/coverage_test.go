@@ -213,7 +213,7 @@ func TestFormatHoverAttributesWithArguments(t *testing.T) {
 		Name: "$id", FQN: "App\\Service::$id", Kind: symbols.KindProperty, ParentFQN: "App\\Service", Visibility: "public", Type: "int",
 		Attributes: []symbols.Attribute{{Name: "ORM\\Column", Args: parser.AttributeArgs{{Value: "'id'"}, {Name: "type", Value: "'integer'"}}}, {Name: "ORM\\Id"}},
 	}
-	if content := p.formatHover(sym); !strings.Contains(content, "#[ORM\\Column('id', type:'integer')]\n#[ORM\\Id]\n") {
+	if content := p.formatHover(sym); !strings.Contains(content, "#[ORM\\Column('id', type: 'integer')]\n#[ORM\\Id]\n") {
 		t.Errorf("got %s", content)
 	}
 }
