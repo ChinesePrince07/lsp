@@ -6,7 +6,9 @@ import (
 	"strings"
 	"testing"
 
+	phpparser "github.com/Tusk-PHP/lsp/internal/php/parser"
 	"github.com/Tusk-PHP/lsp/internal/php/token"
+	"github.com/Tusk-PHP/lsp/internal/strict"
 )
 
 func TestFileNodeProperties(t *testing.T) {
@@ -280,4 +282,22 @@ func TestParseFileReadsTheGrammarItIsGiven(t *testing.T) {
 	if current.Grammar != token.PHP80 || len(current.Errors) == 0 {
 		t.Errorf("PHP 8.0: grammar %s, errors %v", current.Grammar, current.Errors)
 	}
+}
+
+func TestFileNodeFromATreeItsSourceCannotBuildIsNil(t *testing.T) {
+	tree := phpparser.OnlyGrammar(token.Latest).Parse("<?php class LongerThanTheSource {}")
+	if file := newFileNode("<?php", tree); file != nil {
+		t.Errorf("a builder that panics yields no file, got %+v", file)
+	}
+}
+
+func TestFileNodeBuilderPanicsUnderStrict(t *testing.T) {
+	t.Setenv(strict.EnvVar, "1")
+	tree := phpparser.OnlyGrammar(token.Latest).Parse("<?php class LongerThanTheSource {}")
+	defer func() {
+		if recover() == nil {
+			t.Error("strict mode re-panics when the builder fails")
+		}
+	}()
+	newFileNode("<?php", tree)
 }
