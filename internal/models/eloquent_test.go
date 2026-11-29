@@ -340,6 +340,9 @@ class Author extends Model
     }
     public function other() { return $other->hasMany(Post::class); }
     public function comments() { $relation = $this->hasMany(Comment::class); $relation->latest(); return $relation; }
+    public function editor() { return $this->BelongsTo('App\Models\User'); }
+    public function tags() { return $this->hasMany("\\App\\Models\\Tag"); }
+    public function guessed() { return $this->belongsTo('App\Models\\' . $name); }
     public function dynamic(): HasMany { return $this->hasMany($class); }
     public function abstractRelation(): HasMany;
     /** @return string */
@@ -363,6 +366,8 @@ class Author extends Model
 		"$posts":     `Illuminate\Database\Eloquent\Collection`,
 		"$comments":  `Illuminate\Database\Eloquent\Collection`,
 		"$team":      `?App\Models\Team`,
+		"$editor":    `?App\Models\User`,
+		"$tags":      `Illuminate\Database\Eloquent\Collection`,
 		"$dynamic":   "mixed",
 		"$full_name": "string",
 		"$title":     "mixed",
@@ -380,7 +385,7 @@ class Author extends Model
 	for _, r := range extractEloquentRelations(model, phpparser.OnlyGrammar(token.Latest)) {
 		rels = append(rels, r.MethodName+" "+r.RelationType+" "+r.TargetModel)
 	}
-	if want := []string{`posts HasMany App\Models\Post`, `team BelongsTo App\Models\Team`, `comments HasMany App\Models\Comment`}; strings.Join(rels, "\n") != strings.Join(want, "\n") {
+	if want := []string{`posts HasMany App\Models\Post`, `team BelongsTo App\Models\Team`, `comments HasMany App\Models\Comment`, `editor BelongsTo App\Models\User`, `tags HasMany App\Models\Tag`}; strings.Join(rels, "\n") != strings.Join(want, "\n") {
 		t.Errorf("relations: %q", rels)
 	}
 	analyzeModelSource(idx, &symbols.Symbol{FQN: `App\Models\Missing`}, newModelSource(src, phpparser.OnlyGrammar(token.Latest)))

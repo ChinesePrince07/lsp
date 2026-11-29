@@ -27,13 +27,16 @@ var pluralRelations = map[string]bool{
 // allRelationTypes is the union of singular and plural for quick lookup.
 var allRelationTypes map[string]bool
 
+var relationCallKinds map[string]string
+
 func init() {
 	allRelationTypes = make(map[string]bool, len(singularRelations)+len(pluralRelations))
-	for k := range singularRelations {
-		allRelationTypes[k] = true
-	}
-	for k := range pluralRelations {
-		allRelationTypes[k] = true
+	relationCallKinds = make(map[string]string, len(singularRelations)+len(pluralRelations))
+	for _, relations := range []map[string]bool{singularRelations, pluralRelations} {
+		for k := range relations {
+			allRelationTypes[k] = true
+			relationCallKinds[strings.ToLower(k)] = k
+		}
 	}
 }
 
@@ -142,33 +145,44 @@ func (m modelSource) relation(method parser.MethodNode, decl *ast.Method) (model
 	if !allRelationTypes[kind] {
 		kind = ""
 	}
-	call := m.relationCall(decl)
-	if kind == "" && call != nil && (method.ReturnType.Name == "" || method.ReturnType.Name == "mixed") {
-		kind = ucFirst(m.text(call.Name))
+	call, callKind := m.relationCall(decl)
+	if kind == "" && (method.ReturnType.Name == "" || method.ReturnType.Name == "mixed") {
+		kind = callKind
 	}
 	if kind == "" {
 		return modelRelationMethod{}, false
 	}
 	relation := modelRelationMethod{kind: kind}
 	if call != nil && len(call.Args.Args) > 0 {
-		if fetch, ok := call.Args.Args[0].Value.(*ast.ClassConstFetch); ok && strings.EqualFold(m.text(fetch.Name), "class") {
-			if class, ok := fetch.Class.(*ast.ConstFetch); ok && class.Name != nil {
-				relation.target = m.resolve(m.text(class.Name))
-			}
-		}
+		relation.target = m.relatedClass(call.Args.Args[0].Value)
 	}
 	return relation, true
+}
+
+func (m modelSource) relatedClass(e ast.Expr) string {
+	if name, ok := ast.StringValue(e, m.src); ok {
+		return strings.TrimPrefix(name, "\\")
+	}
+	fetch, ok := e.(*ast.ClassConstFetch)
+	if !ok || !strings.EqualFold(m.text(fetch.Name), "class") {
+		return ""
+	}
+	if class, ok := fetch.Class.(*ast.ConstFetch); ok && class.Name != nil {
+		return m.resolve(m.text(class.Name))
+	}
+	return ""
 }
 
 func (m modelSource) text(n ast.Node) string {
 	return n.Bounds().Text(m.src)
 }
 
-func (m modelSource) relationCall(decl *ast.Method) *ast.MethodCall {
+func (m modelSource) relationCall(decl *ast.Method) (*ast.MethodCall, string) {
 	if decl == nil || decl.Body == nil {
-		return nil
+		return nil, ""
 	}
 	var found *ast.MethodCall
+	var kind string
 	ast.Walk(decl.Body, func(n ast.Node) bool {
 		if found != nil {
 			return false
@@ -178,18 +192,17 @@ func (m modelSource) relationCall(decl *ast.Method) *ast.MethodCall {
 			return true
 		}
 		name, named := call.Name.(*ast.IdentifierExpr)
-		if owner, isVar := call.Object.(*ast.Variable); named && isVar && m.text(owner) == "$this" && relationCallMethods[m.text(name)] {
-			found = call
+		owner, isVar := call.Object.(*ast.Variable)
+		if !named || !isVar || m.text(owner) != "$this" {
+			return true
+		}
+		if k, ok := relationCallKinds[strings.ToLower(m.text(name))]; ok {
+			found, kind = call, k
 			return false
 		}
 		return true
 	})
-	return found
-}
-
-var relationCallMethods = map[string]bool{
-	"hasOne": true, "hasMany": true, "belongsTo": true, "belongsToMany": true, "morphOne": true, "morphMany": true,
-	"morphTo": true, "morphToMany": true, "morphedByMany": true, "hasOneThrough": true, "hasManyThrough": true,
+	return found, kind
 }
 
 // analyzeModelSource injects the relations and accessors model declares in
