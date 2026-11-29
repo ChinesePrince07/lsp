@@ -20,6 +20,9 @@ func FunctionNames(name string, ns *parser.NamespaceNode) ([]string, bool) {
 	if fullyQualified {
 		return []string{name}, true
 	}
+	if fqn, ok := namespaceRelative(name, ns.Name); ok {
+		return []string{fqn}, true
+	}
 	if strings.Contains(name, "\\") {
 		return []string{ImportedName(name, ns.Name, ns.Uses, "class")}, true
 	}
@@ -43,6 +46,9 @@ func ImportedName(name, currentNs string, uses []parser.UseNode, useKind string)
 	if strings.HasPrefix(name, "\\") {
 		return strings.TrimPrefix(name, "\\")
 	}
+	if fqn, ok := namespaceRelative(name, currentNs); ok {
+		return fqn
+	}
 	parts := strings.SplitN(name, "\\", 2)
 	for _, u := range uses {
 		if useKind != "" && u.Kind != useKind {
@@ -60,6 +66,22 @@ func ImportedName(name, currentNs string, uses []parser.UseNode, useKind string)
 		return currentNs + "\\" + name
 	}
 	return name
+}
+
+func namespaceRelative(name, currentNs string) (string, bool) {
+	const keyword = "namespace"
+	if len(name) <= len(keyword) || !strings.EqualFold(name[:len(keyword)], keyword) {
+		return "", false
+	}
+	rest, ok := strings.CutPrefix(strings.TrimLeft(name[len(keyword):], " \t\r\n"), "\\")
+	if !ok {
+		return "", false
+	}
+	rest = strings.TrimLeft(rest, " \t\r\n")
+	if currentNs == "" {
+		return rest, true
+	}
+	return currentNs + "\\" + rest, true
 }
 
 func (r *Resolver) CalledFunction(name string, ns *parser.NamespaceNode) *symbols.Symbol {

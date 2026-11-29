@@ -541,3 +541,30 @@ func TestResolveClassLikeNameReadsParentAsTheDeclaredParent(t *testing.T) {
 		t.Errorf("parent in a class without one = %q, want none", got)
 	}
 }
+
+func TestNamespaceRelativeNamesResolveInTheCurrentNamespace(t *testing.T) {
+	source := `<?php
+namespace App;
+
+function f() {}
+class K {}
+
+namespace\f();
+new namespace\K();
+namespace\gone();
+new namespace\Missing();
+`
+	file := parser.ParseFile(source, token.Latest)
+	idx := symbols.NewIndex()
+	var got []string
+	for _, f := range (&UnknownFunctionRule{}).Check(file, source, idx) {
+		got = append(got, f.Message)
+	}
+	for _, f := range (&UnknownClassRule{}).Check(file, source, idx) {
+		got = append(got, f.Message)
+	}
+	want := []string{`Unknown function 'namespace\gone'`, `Unknown class 'namespace\Missing'`}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}

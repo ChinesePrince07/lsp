@@ -25,6 +25,8 @@ use function Other\helper;
 		`HELPER`:                         `Other\helper`,
 		`lib\run`:                        `Vendor\Lib\run`,
 		`strlen`:                         `App\strlen Global fallback`,
+		`namespace\run`:                  `App\run`,
+		`NameSpace\Sub\run`:              `App\Sub\run`,
 	}
 	for name, want := range cases {
 		got, ok := FunctionNames(name, file.NamespaceAt(5, 0))
@@ -62,6 +64,8 @@ func TestImportedName(t *testing.T) {
 		{"HELPERS", "class", `Lib\Helpers`},
 		{"run", "class", `App\run`},
 		{"run", "", `Lib\run`},
+		{`namespace\Sub\X`, "class", `App\Sub\X`},
+		{`namespacefoo\X`, "class", `App\namespacefoo\X`},
 	} {
 		if got := ImportedName(c.name, "App", uses, c.kind); got != c.want {
 			t.Errorf("ImportedName(%q, %q) = %q, want %q", c.name, c.kind, got, c.want)
@@ -69,6 +73,9 @@ func TestImportedName(t *testing.T) {
 	}
 	if got := ImportedName("run", "", nil, "class"); got != "run" {
 		t.Errorf("in the global namespace a name stays as written, got %q", got)
+	}
+	if got := ImportedName(`namespace\run`, "", nil, "class"); got != "run" {
+		t.Errorf("in the global namespace a namespace-relative name is the name after it, got %q", got)
 	}
 }
 
