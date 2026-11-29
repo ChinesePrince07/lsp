@@ -70,6 +70,6 @@ func SaveRules(opts NativeRulesOptions) []checks.Rule {
 	return rules
 }
 
-func NativeRules(opts NativeRulesOptions) []checks.Rule {
-	return append(EditRules(opts, &checks.Shared{}), SaveRules(opts)...)
+func NativeRules(opts NativeRulesOptions, shared *checks.Shared) []checks.Rule {
+	return append(EditRules(opts, shared), SaveRules(opts)...)
 }

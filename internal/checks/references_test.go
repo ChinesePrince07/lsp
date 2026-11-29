@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/Tusk-PHP/lsp/internal/parser"
+	phpparser "github.com/Tusk-PHP/lsp/internal/php/parser"
 	"github.com/Tusk-PHP/lsp/internal/php/token"
 	"github.com/Tusk-PHP/lsp/internal/symbols"
 )
@@ -92,5 +93,18 @@ func TestSharedTreeIsParsedOncePerSource(t *testing.T) {
 	}
 	if shared.tree("<?php f();", token.PHP74) == first {
 		t.Error("another PHP version gets a new tree")
+	}
+}
+
+func TestSharedParseFileKeepsTheTreeForTheRules(t *testing.T) {
+	src := "<?php\nfunction f() {}\nf();\n"
+	shared := &Shared{}
+	file := shared.ParseFile(src, phpparser.AnyGrammar())
+	if file == nil || len(file.Functions) != 1 {
+		t.Fatalf("want the declarations of f, got %+v", file)
+	}
+	kept := shared.syntax
+	if kept == nil || shared.tree(src, file.Grammar) != kept {
+		t.Errorf("the rules parse the file again instead of reading the tree ParseFile built")
 	}
 }

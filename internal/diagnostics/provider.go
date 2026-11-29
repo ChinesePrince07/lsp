@@ -157,7 +157,7 @@ func (p *Provider) analyze(uri, source string, withSaveRules bool) []Diagnostic 
 
 func (p *Provider) analyzeNative(cfg *config.Config, uri, source string, shared *checks.Shared, bladePHP, includedFile bool) []Diagnostic {
 	rules := EditRules(p.ruleOptions(bladePHP, includedFile), shared)
-	return toDiagnostics(cfg, p.runRules(cfg, rules, parser.ParseFileIn(source, p.index.GrammarOf(uri)), source))
+	return toDiagnostics(cfg, p.runRules(cfg, rules, shared.ParseFile(source, p.index.GrammarOf(uri)), source))
 }
 
 func (p *Provider) ruleOptions(bladePHP, includedFile bool) NativeRulesOptions {
@@ -430,6 +430,7 @@ func findingToDiagnostic(f checks.Finding) Diagnostic {
 // source, with nothing filtered by the configuration or suppressed: the raw
 // findings introspection shows.
 func (p *Provider) NativeFindings(uri, source string) []checks.Finding {
-	rules := NativeRules(p.ruleOptions(false, false))
-	return checks.CheckFile(parser.ParseFileIn(source, p.index.GrammarOf(uri)), source, p.index, rules)
+	shared := &checks.Shared{}
+	rules := NativeRules(p.ruleOptions(false, false), shared)
+	return checks.CheckFile(shared.ParseFile(source, p.index.GrammarOf(uri)), source, p.index, rules)
 }

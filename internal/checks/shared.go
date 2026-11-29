@@ -3,6 +3,7 @@ package checks
 import (
 	"github.com/Tusk-PHP/lsp/internal/parser"
 	"github.com/Tusk-PHP/lsp/internal/php/ast"
+	phpparser "github.com/Tusk-PHP/lsp/internal/php/parser"
 	"github.com/Tusk-PHP/lsp/internal/php/token"
 )
 
@@ -49,6 +50,17 @@ func (s *Shared) significantTokens(source string) []parser.Token {
 		s.significant = parser.SignificantTokens(result.Tokens)
 	}
 	return s.significant
+}
+
+// ParseFile parses source within grammars into the declarations the rules
+// take, and keeps the syntax tree they came from for the rules that read it,
+// so the file is parsed once.
+func (s *Shared) ParseFile(source string, grammars phpparser.GrammarRange) *parser.FileNode {
+	tree := parser.ParseTreeIn(source, grammars)
+	if s != nil {
+		s.syntax = &fileSyntax{src: source, tree: tree, lines: ast.NewLines(source)}
+	}
+	return parser.FileNodeOf(source, tree)
 }
 
 func (s *Shared) tree(source string, grammar token.Version) *fileSyntax {

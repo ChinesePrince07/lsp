@@ -18,7 +18,7 @@ func TestEveryRuleCodeIsEmittedByARule(t *testing.T) {
 			return frameworklaravel.QueriedModel{}
 		},
 		BuilderMemberChecker: &stubMemberChecker{},
-	})
+	}, &checks.Shared{})
 	emitted := map[rule.Code]bool{}
 	for _, r := range rules {
 		for _, code := range r.Codes() {
@@ -46,7 +46,7 @@ func TestEveryRuleAcceptsAFileThatDidNotParse(t *testing.T) {
 			return frameworklaravel.QueriedModel{}
 		},
 		BuilderMemberChecker: &stubMemberChecker{},
-	})
+	}, &checks.Shared{})
 	for _, r := range rules {
 		if got := r.Check(nil, "<?php $a?->b; missing();", nil); len(got) != 0 {
 			t.Errorf("%v reported %+v for a file that didn't parse", r.Codes(), got)
@@ -57,7 +57,7 @@ func TestEveryRuleAcceptsAFileThatDidNotParse(t *testing.T) {
 // TestNativeRulesWithoutDepsOmitsDependentRules ensures that rules requiring
 // optional deps are silently omitted when those deps are nil.
 func TestNativeRulesWithoutDepsOmitsDependentRules(t *testing.T) {
-	rules := NativeRules(NativeRulesOptions{}) // no deps
+	rules := NativeRules(NativeRulesOptions{}, &checks.Shared{}) // no deps
 	for _, r := range rules {
 		switch r.Codes()[0] {
 		case rule.UnknownMember, rule.RedundantNullsafe, rule.BuiltinUnavailable, rule.UnknownColumn:
@@ -69,7 +69,7 @@ func TestNativeRulesWithoutDepsOmitsDependentRules(t *testing.T) {
 // TestNativeRulesDeterministicOrder ensures the parameterless rules always
 // appear before the dep-requiring ones, in a stable order.
 func TestNativeRulesDeterministicOrder(t *testing.T) {
-	rules := NativeRules(NativeRulesOptions{})
+	rules := NativeRules(NativeRulesOptions{}, &checks.Shared{})
 
 	wantOrder := []rule.Code{
 		rule.SyntaxError,

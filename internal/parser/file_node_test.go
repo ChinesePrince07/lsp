@@ -286,7 +286,7 @@ func TestParseFileReadsTheGrammarItIsGiven(t *testing.T) {
 
 func TestFileNodeFromATreeItsSourceCannotBuildIsNil(t *testing.T) {
 	tree := phpparser.OnlyGrammar(token.Latest).Parse("<?php class LongerThanTheSource {}")
-	if file := newFileNode("<?php", tree); file != nil {
+	if file := FileNodeOf("<?php", tree); file != nil {
 		t.Errorf("a builder that panics yields no file, got %+v", file)
 	}
 }
@@ -299,5 +299,5 @@ func TestFileNodeBuilderPanicsUnderStrict(t *testing.T) {
 			t.Error("strict mode re-panics when the builder fails")
 		}
 	}()
-	newFileNode("<?php", tree)
+	FileNodeOf("<?php", tree)
 }
