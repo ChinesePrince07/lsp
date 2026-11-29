@@ -196,6 +196,8 @@ func TestFacadeAccessorNeedsAStringReturn(t *testing.T) {
 		"<?php\nabstract class F { abstract protected static function getFacadeAccessor(); }\n",
 		"<?php\nclass F { protected static function getFacadeAccessor() { $x = 1; return self::NAME; } }\n",
 		"<?php\nclass F { protected static function getFacadeAccessor() { return; } }\n",
+		"<?php\nclass F { protected static function getFacadeAccessor() { return 'cache' . '.store'; } }\n",
+		"<?php\nclass F { protected static function getFacadeAccessor() { return \"cache.$name\"; } }\n",
 	} {
 		if got := parseFacadeAccessorReturn(src, phpparser.OnlyGrammar(token.Latest)); got != "" {
 			t.Errorf("%q: %q", src, got)

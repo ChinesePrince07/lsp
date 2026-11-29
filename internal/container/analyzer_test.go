@@ -324,14 +324,19 @@ class AppServiceProvider {
         $this->app->{$method}('dynamic', SmtpMailer::class);
         $this->app->bind(?, SmtpMailer::class);
         $this->app->bind($thing::class, SmtpMailer::class);
+        $this->app->singleton(SmtpMailer::class);
+        $this->app->bind('app.' . 'concat', SmtpMailer::class);
+        $this->app->bind("app.$env", SmtpMailer::class);
     }
 }
 `)
 	want := map[string]ServiceBinding{
-		`App\Contracts\Mailer`: {Abstract: `App\Contracts\Mailer`, Concrete: `App\Services\SmtpMailer`},
-		"payments":             {Abstract: "payments", Concrete: `App\Services\Stripe`, Singleton: true},
-		"reports":              {Abstract: "reports", Concrete: "reports"},
-		"spaced":               {Abstract: "spaced", Concrete: `App\Services\SmtpMailer`},
+		`App\Contracts\Mailer`:    {Abstract: `App\Contracts\Mailer`, Concrete: `App\Services\SmtpMailer`},
+		"payments":                {Abstract: "payments", Concrete: `App\Services\Stripe`, Singleton: true},
+		"reports":                 {Abstract: "reports", Concrete: "reports"},
+		"spaced":                  {Abstract: "spaced", Concrete: `App\Services\SmtpMailer`},
+		"lonely":                  {Abstract: "lonely", Concrete: "lonely"},
+		`App\Services\SmtpMailer`: {Abstract: `App\Services\SmtpMailer`, Concrete: `App\Services\SmtpMailer`, Singleton: true},
 	}
 	for abstract, w := range want {
 		b := ca.bindings[abstract]
@@ -339,7 +344,10 @@ class AppServiceProvider {
 			t.Errorf("%s: %+v", abstract, b)
 		}
 	}
-	for _, abstract := range []string{"ignored", "lonely", "dynamic"} {
+	if len(ca.bindings) != len(want) {
+		t.Errorf("only plain strings and class names are bound: %+v", ca.bindings)
+	}
+	for _, abstract := range []string{"ignored", "dynamic"} {
 		if ca.bindings[abstract] != nil {
 			t.Errorf("%s should not be bound", abstract)
 		}
@@ -358,6 +366,12 @@ return static function ($c) {
     $s->alias('broken', $dynamic);
     $s->set($dynamic);
     $s->set();
+    $s->set('app.' . 'concat', Mailer::class);
+    $s->set("app.$env", Mailer::class);
+    $c->parameters()->set('app.admin_email', 'a@b.c');
+    $p = $c->parameters();
+    $p->set('app.locale', 'en');
+    $p->alias('app.alias', 'app.locale');
 };
 `)
 	if b := ca.bindings["app.mailer"]; b == nil || b.Concrete != `App\Mailer` || b.Definition.Start.Line != 4 {
@@ -371,5 +385,8 @@ return static function ($c) {
 	}
 	if ca.bindings["broken"] != nil {
 		t.Error("an alias with no readable target is skipped")
+	}
+	if len(ca.bindings) != 3 {
+		t.Errorf("only plain-string services are registered, never parameters: %+v", ca.bindings)
 	}
 }

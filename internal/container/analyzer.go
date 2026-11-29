@@ -13,6 +13,7 @@ import (
 	"github.com/Tusk-PHP/lsp/internal/parser"
 	"github.com/Tusk-PHP/lsp/internal/php/ast"
 	phpparser "github.com/Tusk-PHP/lsp/internal/php/parser"
+	"github.com/Tusk-PHP/lsp/internal/php/token"
 	"github.com/Tusk-PHP/lsp/internal/symbols"
 	"github.com/Tusk-PHP/lsp/internal/textpos"
 )
@@ -178,7 +179,7 @@ func parseFacadeAccessorReturn(source string, grammars phpparser.GrammarRange) s
 		}
 		for _, stmt := range method.Body.Stmts {
 			if ret, ok := stmt.(*ast.Return); ok && ret.Value != nil {
-				accessor, _ = parser.StringLiteral(ret.Value.Bounds().Text(source))
+				accessor, _ = parser.ConstantStringExpr(source, ret.Value)
 				break
 			}
 		}
@@ -375,16 +376,16 @@ func (ca *ContainerAnalyzer) registerLaravelDefaults() {
 func (ca *ContainerAnalyzer) parseLaravelProvider(path string, content string) {
 	calls := newConfigCalls(content, ca.index.Grammars())
 	for _, call := range calls.named("bind", "singleton") {
-		if len(call.args) < 2 || compactExpr(calls.text(call.owner)) != "$this->app" {
+		if len(call.args) == 0 || compactExpr(calls.text(call.owner)) != "$this->app" {
 			continue
 		}
 		abstract := calls.serviceName(call.args[0].Value)
 		if abstract == "" {
 			continue
 		}
-		concrete := calls.serviceName(call.args[1].Value)
-		if concrete == "" {
-			concrete = abstract
+		concrete := abstract
+		if len(call.args) > 1 {
+			concrete = cmp.Or(calls.serviceName(call.args[1].Value), abstract)
 		}
 		ca.bindings[abstract] = &ServiceBinding{Abstract: abstract, Concrete: concrete, Singleton: strings.EqualFold(call.method, "singleton"), Source: path}
 	}
@@ -544,8 +545,9 @@ func (ca *ContainerAnalyzer) parseSymfonyServicesPHP() {
 
 func (ca *ContainerAnalyzer) parseSymfonyPHPConfigFile(path, content string) {
 	calls := newConfigCalls(content, ca.index.Grammars())
+	parameterBags := calls.parameterBags()
 	for _, call := range calls.named("set", "alias") {
-		if len(call.args) == 0 {
+		if len(call.args) == 0 || calls.isParameterBag(call.owner, parameterBags) {
 			continue
 		}
 		serviceID := calls.serviceName(call.args[0].Value)
@@ -615,7 +617,7 @@ func (c configCalls) serviceName(e ast.Expr) string {
 	if e == nil {
 		return ""
 	}
-	if value, ok := parser.StringLiteral(c.text(e)); ok {
+	if value, ok := parser.ConstantStringExpr(c.src, e); ok {
 		return value
 	}
 	fetch, ok := e.(*ast.ClassConstFetch)
@@ -628,6 +630,32 @@ func (c configCalls) serviceName(e ast.Expr) string {
 	}
 	line, col := c.lines.Position(class.Name.Start)
 	return c.file.NamespaceAt(line, col).ResolveClassName(c.text(class.Name))
+}
+
+func (c configCalls) parameterBags() map[string]bool {
+	bags := make(map[string]bool)
+	ast.Walk(c.tree, func(n ast.Node) bool {
+		assign, ok := n.(*ast.Assign)
+		if !ok || assign.Op != token.Equals {
+			return true
+		}
+		if _, isVariable := assign.Target.(*ast.Variable); isVariable && c.isParameterBag(assign.Value, nil) {
+			bags[c.text(assign.Target)] = true
+		}
+		return true
+	})
+	return bags
+}
+
+func (c configCalls) isParameterBag(owner ast.Expr, bags map[string]bool) bool {
+	switch owner := owner.(type) {
+	case *ast.Variable:
+		return bags[c.text(owner)]
+	case *ast.MethodCall:
+		name, ok := owner.Name.(*ast.IdentifierExpr)
+		return ok && strings.EqualFold(c.text(name), "parameters")
+	}
+	return false
 }
 
 func (c configCalls) position(n ast.Node) textpos.Position {
