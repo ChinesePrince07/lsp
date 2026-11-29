@@ -160,3 +160,26 @@ class C {
 		t.Errorf("got %v, want %v", got, want)
 	}
 }
+
+func TestMemberGuardsReadArgumentsByPositionOrName(t *testing.T) {
+	decl := `<?php
+namespace App;
+class Post {}
+`
+	source := `<?php
+namespace App;
+class C {
+    public function f(): void {
+        if (is_callable([$this->post, 'publish'], true)) { $this->post->publish(); }
+        if (is_callable(array($this->post, 'archive'), false, $name)) { $this->post->archive(); }
+        if (method_exists(method: 'restore', object_or_class: $this->post)) { $this->post->restore(); }
+        if (property_exists(property: 'title', object_or_class: $this->post)) { echo $this->post->title; }
+        if (method_exists(method: 'other', object_or_class: $this->other)) { $this->post->other(); }
+    }
+}
+`
+	got := unknownMemberMessages(checkUnknownMembers(t, map[string]string{"$this->post": `App\Post`}, decl, source))
+	if want := []string{"Unknown member 'other' on 'Post'"}; strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}

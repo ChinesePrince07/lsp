@@ -108,11 +108,13 @@ func (g *memberGuards) covers(ownerExpr, member string, isCall, isStatic bool, l
 // be a plain string literal naming a member.
 func guardArguments(syntax *fileSyntax, fn string, args []*ast.Arg) (receiver, name string, ok bool) {
 	var parts []ast.Expr
-	switch {
-	case fn != "is_callable" && len(args) == 2:
-		parts = []ast.Expr{args[0].Value, args[1].Value}
-	case fn == "is_callable" && len(args) == 1:
-		array, isArray := args[0].Value.(*ast.Array)
+	switch fn {
+	case "method_exists":
+		parts = []ast.Expr{syntax.argument(args, 0, "object_or_class"), syntax.argument(args, 1, "method")}
+	case "property_exists":
+		parts = []ast.Expr{syntax.argument(args, 0, "object_or_class"), syntax.argument(args, 1, "property")}
+	case "is_callable":
+		array, isArray := syntax.argument(args, 0, "value").(*ast.Array)
 		if !isArray || len(array.Items) != 2 || array.Items[0].Key != nil || array.Items[1].Key != nil {
 			return "", "", false
 		}
