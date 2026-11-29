@@ -568,3 +568,12 @@ new namespace\Missing();
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
+
+func TestCalledFunctionWithoutANamespaceCannotTell(t *testing.T) {
+	if _, _, ok := calledFunction("f", nil, &parser.FileNode{}, nil); ok {
+		t.Error("a call outside any namespace block resolved; want no answer")
+	}
+	if !functionExists("f", nil, &parser.FileNode{}, nil) {
+		t.Error("a call that can't be resolved counts as existing, so nothing reports it")
+	}
+}

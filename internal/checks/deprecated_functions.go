@@ -54,7 +54,8 @@ var deprecatedFunctions = map[string]deprecatedFunction{
 // DeprecatedFunctionRule flags calls to deprecated global PHP functions.
 // Only real global function calls count: method and static calls with the
 // same name (`$collection->each(...)`, `Arr::each(...)`), declarations,
-// namespace-qualified names, strings and comments are ignored.
+// namespace-qualified names, calls that resolve to a namespaced function of
+// the same name, strings and comments are ignored.
 type DeprecatedFunctionRule struct {
 	// PHPVersion is the project's lowest supported PHP major.minor. A function
 	// deprecated in a later version isn't reported: the project still supports
@@ -72,7 +73,10 @@ func (r *DeprecatedFunctionRule) Check(file *parser.FileNode, source string, ind
 	syntax := r.Shared.tree(source, file.Grammar)
 	var findings []Finding
 	for _, call := range syntax.references().calls {
-		name := strings.TrimPrefix(syntax.text(call), "\\")
+		name, _, resolved := calledFunction(syntax.text(call), file.NamespaceAt(syntax.position(call)), file, index)
+		if !resolved || strings.Contains(name, "\\") {
+			continue
+		}
 		dep, ok := deprecatedFunctions[strings.ToLower(name)]
 		if !ok || (r.PHPVersion != "" && compareBuiltinVersionsStrings(r.PHPVersion, dep.since) < 0) {
 			continue

@@ -6,6 +6,7 @@ import (
 
 	"github.com/Tusk-PHP/lsp/internal/parser"
 	"github.com/Tusk-PHP/lsp/internal/php/token"
+	"github.com/Tusk-PHP/lsp/internal/symbols"
 )
 
 func TestDeprecatedFunctionRuleIgnoresMethodsAndNonCalls(t *testing.T) {
@@ -139,5 +140,22 @@ func TestDeprecatedFunctionRulePHP86(t *testing.T) {
 	}
 	if fs := (&DeprecatedFunctionRule{PHPVersion: "8.5"}).Check(file, src, nil); len(fs) != 0 {
 		t.Errorf("PHP 8.5 should report none, got %d", len(fs))
+	}
+}
+
+func TestDeprecatedFunctionRuleIgnoresCallsResolvingToTheProjectsFunction(t *testing.T) {
+	idx := symbols.NewIndex()
+	idx.IndexFile("file:///lib.php", "<?php\nnamespace Lib;\nfunction utf8_encode($s) {}\n")
+	src := `<?php
+namespace App;
+use function Lib\utf8_encode;
+function each(array $a) {}
+each($arr);
+utf8_encode($s);
+create_function('$a', 'return $a;');
+`
+	got := (&DeprecatedFunctionRule{}).Check(parser.ParseFile(src, token.Latest), src, idx)
+	if len(got) != 1 || !strings.HasPrefix(got[0].Message, "create_function()") {
+		t.Fatalf("want only create_function() reported, got %+v", got)
 	}
 }
