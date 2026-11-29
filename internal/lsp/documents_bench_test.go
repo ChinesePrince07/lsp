@@ -3,7 +3,6 @@ package lsp
 import (
 	"encoding/json"
 	"io"
-	"log"
 	"strings"
 	"testing"
 )
@@ -41,7 +40,7 @@ func BenchmarkDidChangeLargeFile(b *testing.B) {
 			if err != nil {
 				b.Fatal(err)
 			}
-			s := NewServer(strings.NewReader(""), io.Discard, log.New(io.Discard, "", 0))
+			s := newServerWithWorkspace(b, io.Discard)
 			b.ReportAllocs()
 			for b.Loop() {
 				s.openDocument(uri, 1, text)

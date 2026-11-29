@@ -43,7 +43,7 @@ func (s *Server) watchFiles() {
 
 func (s *Server) handleDidChangeWatchedFiles(msg *jsonRPCMessage) {
 	params, ok := s.decodeParams[protocol.DidChangeWatchedFilesParams](msg)
-	if !ok || s.workspace == nil {
+	if !ok {
 		return
 	}
 	configPath := s.workspace.ConfigPath()
@@ -62,7 +62,7 @@ func (s *Server) handleDidChangeWatchedFiles(msg *jsonRPCMessage) {
 
 func (s *Server) handleDidChangeConfiguration(msg *jsonRPCMessage) {
 	params, ok := s.decodeParams[protocol.DidChangeConfigurationParams](msg)
-	if !ok || s.workspace == nil {
+	if !ok {
 		return
 	}
 	settings, err := tuskSettings(params.Settings)

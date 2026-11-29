@@ -95,14 +95,7 @@ func (a *slowAnalysis) analyzed() []string {
 
 func didChangeMessage(t *testing.T, uri string, version int, text string) *jsonRPCMessage {
 	t.Helper()
-	params, err := json.Marshal(map[string]any{
-		"textDocument":   map[string]any{"uri": uri, "version": version},
-		"contentChanges": []map[string]any{{"text": text}},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return &jsonRPCMessage{JSONRPC: "2.0", Method: "textDocument/didChange", Params: params}
+	return changeMessage(t, uri, version, map[string]any{"text": text})
 }
 
 func waitFor(t *testing.T, what string, cond func() bool) {

@@ -11,6 +11,16 @@ func (s *Server) handleMessage(msg *jsonRPCMessage) {
 	switch msg.Method {
 	case "initialize":
 		s.handleInitialize(msg)
+		return
+	case "exit":
+		s.exitFunc(0)
+		return
+	}
+	if s.workspace == nil {
+		s.rejectBeforeInitialize(msg)
+		return
+	}
+	switch msg.Method {
 	case "initialized":
 		s.handleInitialized(msg)
 	case "shutdown":
@@ -23,8 +33,6 @@ func (s *Server) handleMessage(msg *jsonRPCMessage) {
 			s.coverage.Stop()
 		}
 		s.sendResponse(msg.ID, nil)
-	case "exit":
-		s.exitFunc(0)
 	case "textDocument/didOpen":
 		s.handleDidOpen(msg)
 	case "textDocument/didChange":
@@ -94,4 +102,10 @@ func (s *Server) handleMessage(msg *jsonRPCMessage) {
 			s.sendError(msg.ID, codeMethodNotFound, fmt.Sprintf("Method not found: %s", msg.Method))
 		}
 	}
+}
+
+func (s *Server) rejectBeforeInitialize(msg *jsonRPCMessage) {
+	message := fmt.Sprintf("Server not initialized: %s arrived before initialize", msg.Method)
+	s.logger.Print(message)
+	s.sendError(msg.ID, codeServerNotInitialized, message)
 }

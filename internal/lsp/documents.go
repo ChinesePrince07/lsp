@@ -106,7 +106,7 @@ func (s *Server) handleDidClose(msg *jsonRPCMessage) {
 	if s.analysis != nil {
 		s.analysis.Closed(uri)
 	}
-	if s.workspace == nil || !isPHPDocument(uri) {
+	if !isPHPDocument(uri) {
 		return
 	}
 	s.docIndex.afterClose(uri, func() {

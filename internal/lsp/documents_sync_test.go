@@ -143,7 +143,8 @@ func TestDiagnosticsArePublishedOnlyForTheCurrentVersion(t *testing.T) {
 
 func TestSavedTextOfADocumentThatIsNotOpenIsNotKept(t *testing.T) {
 	var logs bytes.Buffer
-	s := NewServer(strings.NewReader(""), io.Discard, log.New(&logs, "", 0))
+	s := newServerWithWorkspace(t, io.Discard)
+	s.logger = log.New(&logs, "", 0)
 	s.handleMessage(saveMessage(t, "file:///closed.json", "{}"))
 	if _, open := s.docs.Get("file:///closed.json"); open {
 		t.Error("a save of a document that is not open opened it")
@@ -164,13 +165,18 @@ func TestSavedTextOfADocumentThatIsNotOpenIsNotKept(t *testing.T) {
 	}
 }
 
-func saveMessage(t *testing.T, uri, text string) *jsonRPCMessage {
+func notification(t *testing.T, method string, params any) *jsonRPCMessage {
 	t.Helper()
-	params, err := json.Marshal(map[string]any{"textDocument": map[string]any{"uri": uri}, "text": text})
+	raw, err := json.Marshal(params)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &jsonRPCMessage{JSONRPC: "2.0", Method: "textDocument/didSave", Params: params}
+	return &jsonRPCMessage{JSONRPC: "2.0", Method: method, Params: raw}
+}
+
+func saveMessage(t *testing.T, uri, text string) *jsonRPCMessage {
+	t.Helper()
+	return notification(t, "textDocument/didSave", map[string]any{"textDocument": map[string]any{"uri": uri}, "text": text})
 }
 
 func newServerWithWorkspace(t testing.TB, out io.Writer) *Server {
@@ -183,7 +189,7 @@ func newServerWithWorkspace(t testing.TB, out io.Writer) *Server {
 
 func TestARejectedChangeReadsTheFileFromDiskUntilTheFullTextArrives(t *testing.T) {
 	var out bytes.Buffer
-	s := NewServer(strings.NewReader(""), &out, log.New(io.Discard, "", 0))
+	s := newServerWithWorkspace(t, &out)
 	path := filepath.Join(t.TempDir(), "a.json")
 	if err := os.WriteFile(path, []byte("{\"disk\": 1}\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -217,7 +223,8 @@ func TestARejectedChangeReadsTheFileFromDiskUntilTheFullTextArrives(t *testing.T
 
 func TestAChangeToADocumentThatIsNotOpenIsOnlyLogged(t *testing.T) {
 	var out, logs bytes.Buffer
-	s := NewServer(strings.NewReader(""), &out, log.New(&logs, "", 0))
+	s := newServerWithWorkspace(t, &out)
+	s.logger = log.New(&logs, "", 0)
 	s.handleMessage(changeMessage(t, "file:///closed.json", 2, map[string]any{"range": lspRange(0, 0, 0, 0), "text": "x"}))
 	if strings.Contains(out.String(), "window/showMessage") {
 		t.Errorf("a change to a document that is not open showed a message: %s", out.String())
@@ -231,7 +238,7 @@ func TestAChangeToADocumentThatIsNotOpenIsOnlyLogged(t *testing.T) {
 }
 
 func TestSavingADivergedDocumentShowsTheDiskButKeepsWaitingForTheFullText(t *testing.T) {
-	s := NewServer(strings.NewReader(""), io.Discard, log.New(io.Discard, "", 0))
+	s := newServerWithWorkspace(t, io.Discard)
 	path := filepath.Join(t.TempDir(), "a.json")
 	uri := symbols.PathToURI(path)
 	s.openDocument(uri, 1, "{}\n")
@@ -264,15 +271,11 @@ func lspRange(sl, sc, el, ec int) map[string]any {
 
 func changeMessage(t *testing.T, uri string, version int, changes ...map[string]any) *jsonRPCMessage {
 	t.Helper()
-	params, err := json.Marshal(map[string]any{"textDocument": map[string]any{"uri": uri, "version": version}, "contentChanges": changes})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return &jsonRPCMessage{JSONRPC: "2.0", Method: "textDocument/didChange", Params: params}
+	return notification(t, "textDocument/didChange", map[string]any{"textDocument": map[string]any{"uri": uri, "version": version}, "contentChanges": changes})
 }
 
 func TestAChangeWithoutEditsLeavesTheDocumentAsItWas(t *testing.T) {
-	s := NewServer(strings.NewReader(""), io.Discard, log.New(io.Discard, "", 0))
+	s := newServerWithWorkspace(t, io.Discard)
 	uri := "file:///a.json"
 	before := s.openDocument(uri, 1, "{}\n")
 	s.handleMessage(changeMessage(t, uri, 2))
@@ -283,7 +286,8 @@ func TestAChangeWithoutEditsLeavesTheDocumentAsItWas(t *testing.T) {
 
 func TestSavingADivergedDocumentWhoseFileIsGoneKeepsItDiverged(t *testing.T) {
 	var logs bytes.Buffer
-	s := NewServer(strings.NewReader(""), io.Discard, log.New(&logs, "", 0))
+	s := newServerWithWorkspace(t, io.Discard)
+	s.logger = log.New(&logs, "", 0)
 	uri := symbols.PathToURI(filepath.Join(t.TempDir(), "gone.json"))
 	s.openDocument(uri, 1, "{}\n")
 	s.handleMessage(changeMessage(t, uri, 2, map[string]any{"range": lspRange(-1, 0, 0, 0), "text": "x"}))

@@ -1,6 +1,7 @@
 package lsp
 
 import (
+	"bytes"
 	"encoding/json"
 	"io"
 	"log"
@@ -222,5 +223,50 @@ func BenchmarkDecodeParams(b *testing.B) {
 		if _, ok := server.decodeParams[completionParams](msg); !ok {
 			b.Fatal("decode failed")
 		}
+	}
+}
+
+func TestNotificationsBeforeInitializeAreDropped(t *testing.T) {
+	var out, logs bytes.Buffer
+	s := NewServer(strings.NewReader(""), &out, log.New(&logs, "", 0))
+	s.SetStrict(true)
+	uri := "file:///src/Foo.php"
+	s.handleMessage(saveMessage(t, uri, "<?php\nclass Foo {}\n"))
+	s.handleMessage(notification(t, "textDocument/didOpen", map[string]any{
+		"textDocument": map[string]any{"uri": uri, "languageId": "php", "version": 1, "text": "<?php\nclass Foo {}\n"},
+	}))
+	s.handleMessage(didChangeMessage(t, uri, 2, "<?php\nclass Bar {}\n"))
+	s.handleMessage(notification(t, "textDocument/didClose", map[string]any{"textDocument": map[string]any{"uri": uri}}))
+	s.handleMessage(notification(t, "workspace/didChangeWatchedFiles", map[string]any{"changes": []any{map[string]any{"uri": uri, "type": 2}}}))
+	s.handleMessage(notification(t, "workspace/didChangeConfiguration", map[string]any{"settings": map[string]any{}}))
+	if out.Len() != 0 {
+		t.Errorf("a notification before initialize was answered: %s", out.String())
+	}
+	if _, open := s.docs.Get(uri); open {
+		t.Error("a didOpen before initialize opened the document")
+	}
+	if !strings.Contains(logs.String(), "Server not initialized: textDocument/didSave arrived before initialize") {
+		t.Errorf("the dropped didSave was not logged: %q", logs.String())
+	}
+}
+
+func TestRequestsBeforeInitializeAreRejectedAsServerNotInitialized(t *testing.T) {
+	h := newHarness(t)
+	defer h.close()
+	for _, method := range []string{"textDocument/hover", "shutdown"} {
+		resp := h.readResponse(h.send(method, map[string]any{
+			"textDocument": map[string]any{"uri": rootURI() + "/missing.php"},
+			"position":     map[string]any{"line": 0, "character": 0},
+		}))
+		errObj, ok := resp["error"].(map[string]any)
+		if !ok {
+			t.Fatalf("%s before initialize: expected an error response, got %v", method, resp)
+		}
+		if code, _ := errObj["code"].(float64); code != codeServerNotInitialized {
+			t.Errorf("%s before initialize: error code = %v, want %d", method, errObj["code"], codeServerNotInitialized)
+		}
+	}
+	if _, ok := h.readResponse(h.send("initialize", initParams()))["result"].(map[string]any); !ok {
+		t.Fatal("initialize after rejected requests returned no result")
 	}
 }
