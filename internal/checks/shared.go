@@ -129,10 +129,30 @@ func (f *fileSyntax) stringContent(e ast.Expr) (startCol, endCol int) {
 	return startCol, endCol
 }
 
-func (f *fileSyntax) memberOperator(name ast.Node) uint32 {
-	i := name.Bounds().Start
-	for i > 0 && strings.IndexByte(" \t\r\n", f.src[i-1]) >= 0 {
-		i--
+func (f *fileSyntax) memberOperator(owner, name ast.Node) uint32 {
+	i, end := owner.Bounds().End, name.Bounds().Start
+	for i < end {
+		rest := f.src[i:end]
+		switch {
+		case strings.IndexByte(" \t\r\n", rest[0]) >= 0:
+			i++
+		case strings.HasPrefix(rest, "/*"):
+			close := strings.Index(rest[2:], "*/")
+			if close < 0 {
+				return end
+			}
+			i += uint32(close) + 4
+		case strings.HasPrefix(rest, "//") || rest[0] == '#':
+			line := strings.IndexByte(rest, '\n')
+			if line < 0 {
+				return end
+			}
+			i += uint32(line)
+		case rest[0] == '?':
+			return i + 1
+		default:
+			return i
+		}
 	}
-	return i - min(i, 2)
+	return i
 }

@@ -125,7 +125,7 @@ func (r *InvalidBuilderArgRule) checkCall(syntax *fileSyntax, call memberReferen
 	lineNum := syntax.line(call.name)
 	prefix := source[syntax.lines[syntax.line(call.args)] : call.args.Start+1]
 	at := builderCall{line: lineNum, prefix: prefix}
-	at.operatorLine, at.operatorCol = syntax.lines.Position(syntax.memberOperator(call.name))
+	at.operatorLine, at.operatorCol = syntax.lines.Position(syntax.memberOperator(call.owner, call.name))
 	onNameLine := func(n ast.Node) bool {
 		start, _ := syntax.lines.Position(n.Bounds().Start)
 		end, _ := syntax.lines.Position(n.Bounds().End)
