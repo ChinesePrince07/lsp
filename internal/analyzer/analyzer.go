@@ -713,19 +713,24 @@ func (a *Analyzer) FindReferences(uri, source string, pos protocol.Position) []p
 // the workspace. readDocument is used to read file contents; if nil, falls back
 // to reading from the index's stored file URIs via disk.
 func (a *Analyzer) FindAllReferences(uri, source string, pos protocol.Position, readDocument func(string) string) []protocol.Location {
+	return a.References(uri, source, pos, readDocument).Locations
+}
+
+// References is FindAllReferences with the sources the locations were found in.
+func (a *Analyzer) References(uri, source string, pos protocol.Position, readDocument func(string) string) References {
 	r := a.engine.Resolver()
 	ctx := sourcectx.NewDocument(uri, source).NameAt(pos)
 	if ctx == nil || ctx.SymbolText == "" {
-		return nil
+		return References{}
 	}
 	if a.mayBeLocalVariable(ctx) {
 		if locs := a.findVariableReferences(uri, source, pos, ctx.SymbolText); locs != nil {
-			return locs
+			return References{Locations: locs}
 		}
 	}
 	sym := a.resolveSymbolAt(r, ctx, source)
 	if sym == nil || symbols.IsBuiltin(sym) {
-		return nil
+		return References{}
 	}
 	return a.findSymbolOccurrences(r, sym, readDocument, uri, source)
 }
@@ -1454,7 +1459,7 @@ func (a *Analyzer) renameVariable(uri, source string, pos protocol.Position, old
 // renameSymbol renames a class, method, property, function, interface, enum, or trait
 // across the entire workspace by finding all occurrences and generating TextEdits.
 func (a *Analyzer) renameSymbol(r *resolve.Resolver, sym *symbols.Symbol, newName string, readDocument func(string) string, uri, source string) *protocol.WorkspaceEdit {
-	locs := a.findSymbolOccurrences(r, sym, readDocument, uri, source)
+	locs := a.findSymbolOccurrences(r, sym, readDocument, uri, source).Locations
 	if len(locs) == 0 {
 		return nil
 	}

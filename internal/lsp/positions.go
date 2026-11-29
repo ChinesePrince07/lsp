@@ -16,6 +16,7 @@ type positions struct {
 	text    func(uri string) (string, bool)
 	logf    func(format string, args ...any)
 	columns map[string]*document.Columns
+	known   map[string]string
 }
 
 func (s *Server) positions() *positions {
@@ -49,7 +50,10 @@ func (p *positions) of(uri string) *document.Columns {
 	if p.columns == nil {
 		p.columns = make(map[string]*document.Columns)
 	}
-	source, ok := p.text(uri)
+	source, ok := p.known[uri]
+	if !ok {
+		source, ok = p.text(uri)
+	}
 	if !ok {
 		p.logf("positions: no text for %s, its columns are sent as byte offsets", uri)
 	}

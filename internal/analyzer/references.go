@@ -22,20 +22,33 @@ import (
 // uri and source are the document the request came from. When it's a template,
 // source is its virtual PHP and its locations are positions in that PHP, which
 // the caller maps back; locations in other templates are mapped here.
-func (a *Analyzer) findSymbolOccurrences(r *resolve.Resolver, sym *symbols.Symbol, readDocument func(string) string, uri, source string) []protocol.Location {
+func (a *Analyzer) findSymbolOccurrences(r *resolve.Resolver, sym *symbols.Symbol, readDocument func(string) string, uri, source string) References {
 	if symbols.IsBuiltin(sym) {
-		return nil
+		return References{}
 	}
 	target := a.referenceTargetOf(sym)
 	locs := target.declarations()
+	sources := make(map[string]string)
 	uris := slices.DeleteFunc(a.index.GetAllFileURIs(), func(u string) bool { return strings.HasPrefix(u, "builtin://") })
 	for i, src := range a.mentioningSources(uris, sym, readDocument) {
-		if src != "" {
-			locs = append(locs, locationsIn(uris[i], a.occurrencesInDocument(r, target, sourcectx.NewDocument(uris[i], src), src))...)
+		if src == "" {
+			continue
+		}
+		if found := locationsIn(uris[i], a.occurrencesInDocument(r, target, sourcectx.NewDocument(uris[i], src), src)); len(found) > 0 {
+			locs = append(locs, found...)
+			sources[uris[i]] = src
 		}
 	}
 	locs = append(locs, a.templateOccurrences(r, target, readDocument, uri, source)...)
-	return deduplicateLocations(locs)
+	return References{Locations: deduplicateLocations(locs), Sources: sources}
+}
+
+// References are the locations found for a symbol, with the source each
+// file's locations were found in, so a caller can convert their columns
+// without reading the files again.
+type References struct {
+	Locations []protocol.Location
+	Sources   map[string]string
 }
 
 // mentioningSources reads each file of uris and keeps its source when a token

@@ -119,7 +119,9 @@ func (s *Server) handleReferences(msg *jsonRPCMessage) {
 		return
 	}
 	s.answerInBackground(msg, req, func() any {
-		return p.locationsOut(req.locations(s.analyzer.FindAllReferences(req.uri, req.source, req.pos, s.openDocumentReader())))
+		refs := s.analyzer.References(req.uri, req.source, req.pos, s.openDocumentReader())
+		p.known = refs.Sources
+		return p.locationsOut(req.locations(refs.Locations))
 	})
 }
 

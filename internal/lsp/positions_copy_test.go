@@ -103,3 +103,16 @@ func TestPositionConversionsLeaveTheProviderResultUnchanged(t *testing.T) {
 		})
 	}
 }
+
+func TestPositionsConvertWithTheSourcesTheyAreGiven(t *testing.T) {
+	p := &positions{
+		enc:   document.UTF16,
+		text:  func(uri string) (string, bool) { t.Fatalf("%s was read again", uri); return "", false },
+		logf:  func(string, ...any) {},
+		known: map[string]string{copyURI: "<?php $é = 1; $x = 2;\n"},
+	}
+	got := p.locationsOut([]protocol.Location{{URI: copyURI, Range: copyRange()}})
+	if want := (protocol.Range{Start: protocol.Position{Character: 14}, End: protocol.Position{Character: 16}}); got[0].Range != want {
+		t.Errorf("got %+v, want %+v", got[0].Range, want)
+	}
+}

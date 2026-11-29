@@ -293,3 +293,21 @@ echo formatName("jane");
 		t.Fatalf("expected at least one reference to formatName in project files, got none")
 	}
 }
+
+func TestReferencesCarryTheSourcesTheyWereFoundIn(t *testing.T) {
+	sources := map[string]string{
+		"file:///user.php":       "<?php\nnamespace App;\nclass User {}\n",
+		"file:///controller.php": "<?php\nnamespace App;\nfunction show(User $user) {}\n",
+		"file:///other.php":      "<?php\nnamespace App;\nfunction other() {}\n",
+	}
+	a, reader := setupRenameAnalyzer(sources)
+	refs := a.References("file:///user.php", sources["file:///user.php"], protocol.Position{Line: 2, Character: 8}, reader)
+	for _, loc := range refs.Locations {
+		if refs.Sources[loc.URI] != sources[loc.URI] {
+			t.Errorf("a location in %s comes without its source", loc.URI)
+		}
+	}
+	if _, ok := refs.Sources["file:///other.php"]; ok {
+		t.Error("a file without references carries no source")
+	}
+}
