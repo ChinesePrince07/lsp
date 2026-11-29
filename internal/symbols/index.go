@@ -1686,6 +1686,10 @@ func (idx *Index) TemplateFileURIs() []string {
 	return uris
 }
 
+// GetFileSource returns the source of an indexed file. A vendor file's source
+// isn't kept in memory, so it is read from disk on every call, and may differ
+// from the text it was indexed from if the file changed since. It returns ""
+// for a file that isn't indexed or can't be read.
 func (idx *Index) GetFileSource(uri string) string {
 	idx.mu.RLock()
 	entry, stored := idx.fileSource[uri]
@@ -1701,6 +1705,8 @@ func (idx *Index) GetFileSource(uri string) string {
 	return string(data)
 }
 
+// RemoveVendorFilesExcept removes the symbols of every vendor file not in
+// keep, and returns how many files it removed.
 func (idx *Index) RemoveVendorFilesExcept(keep map[string]struct{}) int {
 	idx.mu.Lock()
 	defer idx.mu.Unlock()
@@ -1714,6 +1720,12 @@ func (idx *Index) RemoveVendorFilesExcept(keep map[string]struct{}) int {
 	return removed
 }
 
+// MayMention reports whether the file at uri may contain word, ignoring
+// case. It is false only when the file certainly doesn't: a vendor file
+// whose words, as indexed, don't include it. Every other file may. word must
+// be a single name: the filter splits the source at every character that
+// can't be part of one, the backslash included, so a qualified name such as
+// Foo\Bar is not found even in a file that contains it.
 func (idx *Index) MayMention(uri, word string) bool {
 	idx.mu.RLock()
 	disk, onDisk := idx.diskSources[uri]

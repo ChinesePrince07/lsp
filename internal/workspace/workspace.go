@@ -304,6 +304,9 @@ func (ws *Bootstrapped) indexComposerDependencies(editorOwns func(path string) b
 	return len(vendorFiles)
 }
 
+// IsVendorFile reports whether uri is one of the files the last
+// IndexComposerDependencies indexed from the project's Composer
+// dependencies.
 func (ws *Bootstrapped) IsVendorFile(uri string) bool {
 	files := ws.vendorFiles.Load()
 	if files == nil {

@@ -6,6 +6,8 @@ import (
 	"sync"
 )
 
+// Detach copies every string in f into one new allocation, so the tree no
+// longer keeps the source it was parsed from alive.
 func (f *FileNode) Detach() {
 	var fields []reflect.Value
 	size := 0
