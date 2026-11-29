@@ -48,12 +48,6 @@ func TestPHP74WarnsAboutAnUnterminatedComment(t *testing.T) {
 	}
 }
 
-func TestGrammarRangeParseCodeSelectsLikeParse(t *testing.T) {
-	if tree := AnyGrammar().ParseCode("function match() {}"); tree.Version != token.PHP74 || len(tree.Errors) > 0 {
-		t.Errorf("ParseCode = PHP %s with errors %v, want PHP 7.4 without", tree.Version, tree.Errors)
-	}
-}
-
 func TestGrammarRange(t *testing.T) {
 	if AnyGrammar() != (GrammarRange{}) || AnyGrammar() != GrammarsBetween(token.PHP74, token.Latest) {
 		t.Errorf("AnyGrammar() = %s, want every grammar as the zero value", AnyGrammar())

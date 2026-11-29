@@ -55,10 +55,6 @@ func (r GrammarRange) Parse(src string) *ast.File {
 	return r.pick(src, Parse)
 }
 
-func (r GrammarRange) ParseCode(src string) *ast.File {
-	return r.pick(src, ParseCode)
-}
-
 func clean(tree *ast.File) bool {
 	return len(tree.Errors) == 0 && len(tree.Warnings) == 0
 }
