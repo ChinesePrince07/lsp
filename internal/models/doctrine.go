@@ -13,29 +13,56 @@ import (
 
 // Doctrine SQL type → PHP type mapping.
 var doctrineTypeMap = map[string]string{
-	"string":             "string",
-	"text":               "string",
-	"integer":            "int",
-	"smallint":           "int",
-	"bigint":             "int",
-	"boolean":            "bool",
-	"decimal":            "string",
-	"float":              "float",
-	"datetime":           "\\DateTimeInterface",
-	"datetime_immutable": "\\DateTimeImmutable",
-	"datetimetz":         "\\DateTimeInterface",
-	"date":               "\\DateTimeInterface",
-	"date_immutable":     "\\DateTimeImmutable",
-	"time":               "\\DateTimeInterface",
-	"time_immutable":     "\\DateTimeImmutable",
-	"array":              "array",
-	"simple_array":       "array",
-	"json":               "array",
-	"json_array":         "array",
-	"object":             "object",
-	"binary":             "string",
-	"blob":               "string",
-	"guid":               "string",
+	"string":               "string",
+	"text":                 "string",
+	"integer":              "int",
+	"smallint":             "int",
+	"bigint":               "int",
+	"boolean":              "bool",
+	"decimal":              "string",
+	"float":                "float",
+	"datetime":             "\\DateTimeInterface",
+	"datetime_immutable":   "\\DateTimeImmutable",
+	"datetimetz":           "\\DateTimeInterface",
+	"datetimetz_immutable": "\\DateTimeImmutable",
+	"date":                 "\\DateTimeInterface",
+	"date_immutable":       "\\DateTimeImmutable",
+	"time":                 "\\DateTimeInterface",
+	"time_immutable":       "\\DateTimeImmutable",
+	"array":                "array",
+	"simple_array":         "array",
+	"json":                 "array",
+	"json_array":           "array",
+	"object":               "object",
+	"binary":               "string",
+	"blob":                 "string",
+	"guid":                 "string",
+}
+
+var doctrineTypeConstants = map[string]string{
+	"ARRAY":                "array",
+	"BIGINT":               "bigint",
+	"BINARY":               "binary",
+	"BLOB":                 "blob",
+	"BOOLEAN":              "boolean",
+	"DATE_MUTABLE":         "date",
+	"DATE_IMMUTABLE":       "date_immutable",
+	"DATETIME_MUTABLE":     "datetime",
+	"DATETIME_IMMUTABLE":   "datetime_immutable",
+	"DATETIMETZ_MUTABLE":   "datetimetz",
+	"DATETIMETZ_IMMUTABLE": "datetimetz_immutable",
+	"DECIMAL":              "decimal",
+	"FLOAT":                "float",
+	"GUID":                 "guid",
+	"INTEGER":              "integer",
+	"JSON":                 "json",
+	"OBJECT":               "object",
+	"SIMPLE_ARRAY":         "simple_array",
+	"SMALLINT":             "smallint",
+	"STRING":               "string",
+	"TEXT":                 "text",
+	"TIME_MUTABLE":         "time",
+	"TIME_IMMUTABLE":       "time_immutable",
 }
 
 var (
@@ -205,8 +232,9 @@ func resolveColumnType(column *parser.AttributeDef, propType string) string {
 	value, _ := column.Args.Get("type", 1)
 	name, ok := phpStringLiteral(value)
 	if !ok {
-		constant, isConstant := strings.CutPrefix(value, "Types::")
-		name, ok = strings.ToLower(constant), isConstant
+		if constant, isConstant := strings.CutPrefix(value, "Types::"); isConstant {
+			name, ok = doctrineTypeConstants[constant]
+		}
 	}
 	if phpType, known := doctrineTypeMap[name]; ok && known {
 		return phpType

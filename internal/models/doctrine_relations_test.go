@@ -151,6 +151,16 @@ class User
 {
     #[Column(type: Types::DATETIME_IMMUTABLE)]
     private $createdAt;
+    #[Column(type: Types::DATETIME_MUTABLE)]
+    private $updatedAt;
+    #[Column(type: Types::DATE_MUTABLE)]
+    private $birthday;
+    #[Column(type: Types::TIME_MUTABLE)]
+    private $opensAt;
+    #[Column(type: Types::DATETIMETZ_MUTABLE)]
+    private $seenAt;
+    #[Column(type: Types::UNKNOWN_KIND)]
+    private $unknown;
     #[Column('label', 'integer')]
     private $rank;
     #[NotDoctrine(type: 'string')]
@@ -169,7 +179,7 @@ class User
 class UserRepository {}
 `)
 	AnalyzeDoctrineEntities(idx, root)
-	for prop, want := range map[string]string{"$createdAt": "\\DateTimeImmutable", "$rank": "int", "$active": "bool", "$team": "?App\\Entity\\Team"} {
+	for prop, want := range map[string]string{"$createdAt": "\\DateTimeImmutable", "$updatedAt": "\\DateTimeInterface", "$birthday": "\\DateTimeInterface", "$opensAt": "\\DateTimeInterface", "$seenAt": "\\DateTimeInterface", "$unknown": "mixed", "$rank": "int", "$active": "bool", "$team": "?App\\Entity\\Team"} {
 		if sym := idx.Lookup("App\\Entity\\User::" + prop); sym == nil || sym.Type != want {
 			t.Errorf("%s: %+v, want type %s", prop, sym, want)
 		}
