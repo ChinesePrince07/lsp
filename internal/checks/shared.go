@@ -156,3 +156,19 @@ func (f *fileSyntax) memberOperator(owner, name ast.Node) uint32 {
 	}
 	return i
 }
+
+func (f *fileSyntax) argument(args []*ast.Arg, position int, parameter string) ast.Expr {
+	for i, arg := range args {
+		switch {
+		case arg.Unpack || arg.Placeholder:
+			return nil
+		case arg.Name == nil:
+			if i == position {
+				return arg.Value
+			}
+		case f.text(arg.Name) == parameter:
+			return arg.Value
+		}
+	}
+	return nil
+}

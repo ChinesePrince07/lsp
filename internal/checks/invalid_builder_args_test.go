@@ -426,3 +426,26 @@ Category::query()?->/* c */where('missing', 1);
 		t.Errorf("got\n%s", strings.Join(got, "\n"))
 	}
 }
+
+func TestInvalidBuilderArgLooksNamedArgumentsUpByParameter(t *testing.T) {
+	checker := setupBuilderArgRule()
+	source := `<?php
+use App\Models\Category;
+Category::withSum(column: 'price', relation: 'products');
+Category::query()->whereIn(values: ['a', 'b'], column: 'name');
+Category::where(column: 'nope');
+Category::withSum(relation: 'products', column: 'cost');
+Category::where(...$args);
+`
+	var got []string
+	for _, f := range checker.Check(parser.ParseFile(source, token.Latest), source, nil) {
+		got = append(got, fmt.Sprintf("%d %s", f.StartLine, f.Message))
+	}
+	want := []string{
+		"4 Unknown column 'nope' on model 'Category'",
+		"5 Unknown column 'cost' on related model 'Product'",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("got\n%s", strings.Join(got, "\n"))
+	}
+}

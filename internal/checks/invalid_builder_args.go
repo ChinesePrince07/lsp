@@ -13,31 +13,42 @@ import (
 )
 
 // Builder method categories — mirrors the lists in completion/columns.go.
-var builderColumnMethods = map[string]bool{
-	"where": true, "whereIn": true, "whereNotIn": true,
-	"whereNull": true, "whereNotNull": true,
-	"whereBetween": true, "whereNotBetween": true,
-	"whereDate": true, "whereMonth": true, "whereDay": true,
-	"whereYear": true, "whereTime": true, "whereColumn": true,
-	"orderBy": true, "orderByDesc": true,
-	"latest": true, "oldest": true,
-	"groupBy": true, "having": true,
-	"select": true, "addSelect": true,
-	"pluck": true, "value": true,
-	"increment": true, "decrement": true,
+// Each maps the method to the name of the parameter the checked argument
+// is passed to, for a call with named arguments.
+var builderColumnMethods = map[string]string{
+	"where": "column", "whereIn": "column", "whereNotIn": "column",
+	"whereNull": "columns", "whereNotNull": "columns",
+	"whereBetween": "column", "whereNotBetween": "column",
+	"whereDate": "column", "whereMonth": "column", "whereDay": "column",
+	"whereYear": "column", "whereTime": "column", "whereColumn": "first",
+	"orderBy": "column", "orderByDesc": "column",
+	"latest": "column", "oldest": "column",
+	"groupBy": "groups", "having": "column",
+	"select": "columns", "addSelect": "column",
+	"pluck": "column", "value": "column",
+	"increment": "column", "decrement": "column",
 }
 
-var builderDBColumnMethods = map[string]bool{
-	"get": true,
+var builderDBColumnMethods = map[string]string{
+	"get": "columns",
 }
 
-var builderRelationMethods = map[string]bool{
-	"with": true, "without": true,
-	"has": true, "doesntHave": true,
-	"whereHas": true, "whereDoesntHave": true,
-	"withCount": true, "withSum": true, "withAvg": true,
-	"withMin": true, "withMax": true, "withExists": true,
-	"load": true, "loadMissing": true, "loadCount": true,
+var builderRelationMethods = map[string]string{
+	"with": "relations", "without": "relations",
+	"has": "relation", "doesntHave": "relation",
+	"whereHas": "relation", "whereDoesntHave": "relation",
+	"withCount": "relations", "withSum": "relation", "withAvg": "relation",
+	"withMin": "relation", "withMax": "relation", "withExists": "relation",
+	"load": "relations", "loadMissing": "relations", "loadCount": "relations",
+}
+
+func builderParameter(method string) (string, bool) {
+	for _, methods := range []map[string]string{builderRelationMethods, builderColumnMethods, builderDBColumnMethods} {
+		if name, ok := methods[method]; ok {
+			return name, true
+		}
+	}
+	return "", false
 }
 
 // ModelResolverFunc resolves the Eloquent model a builder call is made on.
@@ -100,8 +111,8 @@ func (r *InvalidBuilderArgRule) Check(file *parser.FileNode, source string, _ *s
 			continue
 		}
 		method := syntax.text(m.name)
-		if builderRelationMethods[method] || builderColumnMethods[method] || builderDBColumnMethods[method] {
-			findings = append(findings, r.checkCall(syntax, m, method, source, file, joins)...)
+		if parameter, ok := builderParameter(method); ok {
+			findings = append(findings, r.checkCall(syntax, m, method, parameter, source, file, joins)...)
 		}
 	}
 	return findings
@@ -121,7 +132,7 @@ func (j *builderJoins) mayBeJoined(line, col int) bool {
 	return frameworklaravel.BuilderMayBeJoined(j.tokens, j.doc, line, col)
 }
 
-func (r *InvalidBuilderArgRule) checkCall(syntax *fileSyntax, call memberReference, method, source string, file *parser.FileNode, joins *builderJoins) []Finding {
+func (r *InvalidBuilderArgRule) checkCall(syntax *fileSyntax, call memberReference, method, parameter, source string, file *parser.FileNode, joins *builderJoins) []Finding {
 	lineNum := syntax.line(call.name)
 	prefix := source[syntax.lines[syntax.line(call.args)] : call.args.Start+1]
 	at := builderCall{line: lineNum, prefix: prefix}
@@ -138,11 +149,14 @@ func (r *InvalidBuilderArgRule) checkCall(syntax *fileSyntax, call memberReferen
 		}
 	}
 	args := call.args.Args
-	first := args[0].Value
+	first := syntax.argument(args, 0, parameter)
+	if first == nil {
+		return nil
+	}
 	if relation, ok := syntax.stringLiteral(first); ok && onNameLine(first) {
-		if len(args) > 1 && aggregateRelationMethods[method] {
-			if column, ok := syntax.stringLiteral(args[1].Value); ok && onNameLine(args[1].Value) {
-				startCol, endCol := syntax.stringContent(args[1].Value)
+		if second := syntax.argument(args, 1, "column"); second != nil && aggregateRelationMethods[method] {
+			if column, ok := syntax.stringLiteral(second); ok && onNameLine(second) {
+				startCol, endCol := syntax.stringContent(second)
 				add(r.validateAggregateSecondArg(method, relation, column, lineNum, startCol, endCol, prefix, source, file))
 			}
 		}
@@ -229,9 +243,9 @@ func (r *InvalidBuilderArgRule) validateArg(method, argValue string, call builde
 
 	// For dot-notation in column methods (e.g., orderBy('relation.column')),
 	// skip validation — it requires join context we don't have.
-	isRelMethod := builderRelationMethods[method]
-	isColMethod := builderColumnMethods[method]
-	isDBColMethod := builderDBColumnMethods[method]
+	_, isRelMethod := builderRelationMethods[method]
+	_, isColMethod := builderColumnMethods[method]
+	_, isDBColMethod := builderDBColumnMethods[method]
 
 	if !isRelMethod && !isColMethod && !isDBColMethod || aliasColumnMethods[method] {
 		return nil
