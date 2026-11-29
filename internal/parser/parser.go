@@ -344,7 +344,7 @@ func tokenize(source string) ([]Token, []ParseError) {
 }
 
 func tokenizeFrom(source string, inHTML bool) ([]Token, []ParseError) {
-	tokens := make([]Token, 0, len(source)/4)
+	tokens := make([]Token, 0, len(source)/4+2)
 	errors := lex(source, inHTML, func(tok Token) bool {
 		tokens = append(tokens, tok)
 		return true
