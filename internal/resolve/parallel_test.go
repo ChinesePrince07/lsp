@@ -167,6 +167,15 @@ func TestFreshResolverFindsLinesSplitFromACachedSource(t *testing.T) {
 	}
 }
 
+func TestVariablesResolveWithoutAnIndex(t *testing.T) {
+	source := "<?php\nfunction f() {\n    $a = new \\DateTime();\n    return $a;\n}\n"
+	r := NewResolver(nil)
+	got := r.ResolveVariableTypeTyped("$a", SplitLines(source), textpos.Position{Line: 3, Character: 12}, parser.ParseFile(source))
+	if got.FQN != "DateTime" {
+		t.Errorf("got %q, want DateTime", got.FQN)
+	}
+}
+
 func TestParallelRaisesAWorkersPanicOnTheCaller(t *testing.T) {
 	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(4))
 	var calls atomic.Int32

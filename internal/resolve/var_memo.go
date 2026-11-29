@@ -60,12 +60,12 @@ func (r *Resolver) varMemoGet(lines []string, key varMemoKey) (ResolvedType, boo
 	f := r.fileOfLines(lines)
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.varMemos.get(r.Index.Generation(), key)
+	return f.varMemos.get(r.generation(), key)
 }
 
 func (r *Resolver) varMemoPut(lines []string, key varMemoKey, t ResolvedType) {
 	f := r.fileOfLines(lines)
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.varMemos.put(r.Index.Generation(), key, t, maxVarMemos)
+	f.varMemos.put(r.generation(), key, t, maxVarMemos)
 }

@@ -213,6 +213,13 @@ func (r *Resolver) fileOfSource(source string) *fileState {
 	return r.file
 }
 
+func (r *Resolver) generation() uint64 {
+	if r.Index == nil {
+		return 0
+	}
+	return r.Index.Generation()
+}
+
 // JoinLines returns lines joined into the source they were split from,
 // reusing the result while the lines don't change.
 func (r *Resolver) JoinLines(lines []string) string {
