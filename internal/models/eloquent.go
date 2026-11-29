@@ -102,14 +102,14 @@ func analyzeModel(index *symbols.Index, model *symbols.Symbol) {
 }
 
 type modelSource struct {
-	src     string
-	file    *parser.FileNode
-	classes map[string]*ast.ClassDecl
+	src        string
+	file       *parser.FileNode
+	classDecls []*ast.ClassDecl
 }
 
 func newModelSource(source string, grammars phpparser.GrammarRange) modelSource {
-	tree := parser.ParseTreeIn(source, grammars)
-	return modelSource{src: source, file: parser.FileNodeOf(source, tree), classes: parser.DeclaredClasses(source, tree)}
+	file, classDecls := parser.FileNodeWithClassDecls(source, parser.ParseTreeIn(source, grammars))
+	return modelSource{src: source, file: file, classDecls: classDecls}
 }
 
 func (m modelSource) class(fqn string) (*parser.ClassNode, map[string]*ast.Method) {
@@ -118,7 +118,7 @@ func (m modelSource) class(fqn string) (*parser.ClassNode, map[string]*ast.Metho
 			continue
 		}
 		methods := map[string]*ast.Method{}
-		for _, member := range m.classes[fqn].Members {
+		for _, member := range m.classDecls[i].Members {
 			if method, ok := member.(*ast.Method); ok && method.Name != nil {
 				methods[method.Name.Bounds().Text(m.src)] = method
 			}

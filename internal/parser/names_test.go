@@ -88,15 +88,16 @@ func TestStringLiteralEscapes(t *testing.T) {
 	}
 }
 
-func TestDeclaredClasses(t *testing.T) {
-	src := "<?php\nnamespace A;\nclass One {}\nnamespace B { class Two {} interface I {} }\nnamespace { class Three {} }\n"
-	got := DeclaredClasses(src, ParseTree(src, token.Latest))
-	for _, fqn := range []string{`A\One`, `B\Two`, "Three"} {
-		if got[fqn] == nil {
-			t.Errorf("%s missing from %v", fqn, got)
-		}
+func TestFileNodeWithClassDecls(t *testing.T) {
+	src := "<?php\nnamespace A;\nclass One {}\nif (true) { class Two {} }\nfunction f() { class InFunction {} }\ninterface I {}\nnew class {};\n"
+	file, decls := FileNodeWithClassDecls(src, ParseTree(src, token.Latest))
+	want := []string{"One", "Two"}
+	if len(file.Classes) != len(want) || len(decls) != len(want) {
+		t.Fatalf("%d declarations for %d classes, want %d", len(decls), len(file.Classes), len(want))
 	}
-	if len(got) != 3 {
-		t.Errorf("got %d classes", len(got))
+	for i, want := range want {
+		if file.Classes[i].Name != want || decls[i].Name == nil || decls[i].Name.Bounds().Text(src) != want {
+			t.Errorf("class %d: %s, declaration %+v", i, file.Classes[i].Name, decls[i])
+		}
 	}
 }

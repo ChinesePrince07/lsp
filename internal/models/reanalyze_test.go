@@ -139,3 +139,21 @@ class User
 		t.Error("User has no $legacy_flag from the users table")
 	}
 }
+
+func TestAnalyzeModelFileReadsAModelDeclaredInsideABlock(t *testing.T) {
+	const uri = "file:///app/Models/User.php"
+	const source = `<?php
+namespace App\Models;
+use Illuminate\Database\Eloquent\Model;
+if (! class_exists(User::class)) {
+    class User extends Model { public function posts() { return $this->hasMany(Post::class); } }
+}
+`
+	idx := symbols.NewIndex()
+	idx.IndexFile("file:///vendor/Model.php", reanalyzeBaseModel)
+	idx.IndexFile(uri, source)
+	AnalyzeModelFile(idx, "/", "laravel", uri, source, nil, nil)
+	if !hasMember(idx, `App\Models\User`, "$posts") {
+		t.Error("the relation of a model declared inside an if block is missing")
+	}
+}

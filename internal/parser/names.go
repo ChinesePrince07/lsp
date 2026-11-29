@@ -1,10 +1,6 @@
 package parser
 
-import (
-	"strings"
-
-	"github.com/Tusk-PHP/lsp/internal/php/ast"
-)
+import "strings"
 
 func ResolveImportedName(name, namespace string, uses []UseNode, kind string) string {
 	if name == "" {
@@ -55,28 +51,4 @@ func namespaceRelative(name, namespace string) (string, bool) {
 		return rest, true
 	}
 	return namespace + "\\" + rest, true
-}
-
-func DeclaredClasses(src string, tree *ast.File) map[string]*ast.ClassDecl {
-	classes := map[string]*ast.ClassDecl{}
-	namespace := ""
-	var visit func(stmts []ast.Stmt)
-	visit = func(stmts []ast.Stmt) {
-		for _, stmt := range stmts {
-			switch n := stmt.(type) {
-			case *ast.Namespace:
-				namespace = ""
-				if n.Name != nil {
-					namespace = n.Name.Bounds().Text(src)
-				}
-				visit(n.Stmts)
-			case *ast.ClassDecl:
-				if n.Name != nil {
-					classes[ResolveImportedName(n.Name.Bounds().Text(src), namespace, nil, "class")] = n
-				}
-			}
-		}
-	}
-	visit(tree.Stmts)
-	return classes
 }
