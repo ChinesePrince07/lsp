@@ -112,7 +112,7 @@ func TestSharedParseFileKeepsTheTreeForTheRules(t *testing.T) {
 func TestMemberReferences(t *testing.T) {
 	src := `<?php
 isset($a->b->c[$d->e]); empty($f->g); unset($h->i); isset($z->y()->x);
-$j->k ?? 1; $l->m ??= 2;
+$j->k->jj['q'] ?? 1; $l->m ??= 2;
 $n?->o(); P::Q; R::s(); $t->{$u}; $v::$w; $x->$y();
 `
 	var got []string
@@ -131,7 +131,7 @@ $n?->o(); P::Q; R::s(); $t->{$u}; $v::$w; $x->$y();
 	}
 	want := []string{
 		"$a b presence", "$a->b c presence", "$d e", "$f g presence", "$h i presence", "$z y call presence", "$z->y() x presence",
-		"$j k presence", "$l m presence", "$n o call", "P Q static", "R s static call",
+		"$j k presence", "$j->k jj presence", "$l m presence", "$n o call", "P Q static", "R s static call",
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %q", got)
@@ -152,11 +152,16 @@ class C {
             ->missingOnNextLine();
         if ($this->other instanceof Unknown) { $this->other->gone(); }
         $this->post->nope();
+        $a = $this->post->missingOffset['k'] ?? null;
+        $b = $this->post->missingOwner->deeper ?? null;
     }
 }
 `
 	got := unknownMemberMessages(checkUnknownMembers(t, map[string]string{"$this->post": `App\Post`, "$this->other": `App\Post`}, decl, source))
-	if want := []string{"Unknown member 'nope' on 'Post'"}; !reflect.DeepEqual(got, want) {
+	want := []string{
+		"Unknown member 'nope' on 'Post'",
+	}
+	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v, want %v", got, want)
 	}
 }

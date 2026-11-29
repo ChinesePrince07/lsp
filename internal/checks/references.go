@@ -66,7 +66,7 @@ func collectReferences(tree *ast.File) *references {
 			markPresence(present, n.Operand)
 		case *ast.Binary:
 			if n.Op == token.Coalesce {
-				present[n.Left] = true
+				markPresence(present, n.Left)
 			}
 		case *ast.Assign:
 			if n.Op == token.CoalesceEqual {
