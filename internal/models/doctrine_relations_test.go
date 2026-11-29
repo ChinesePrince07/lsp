@@ -244,7 +244,7 @@ func TestDoctrineSkipsWhatIsNotIndexedOrMapped(t *testing.T) {
 		if err := os.WriteFile(path, []byte(entity), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		idx.IndexFile("file://"+path, entity)
+		idx.IndexFile(symbols.PathToURI(path), entity)
 	}
 	if got := len(ModelRelations(idx, dir, "symfony")); got != 1 {
 		t.Errorf("an entity declared twice is listed once, got %d relations", got)

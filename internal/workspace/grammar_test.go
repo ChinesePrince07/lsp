@@ -56,7 +56,7 @@ func TestTheIndexReadsCodeWithTheProjectsPHPVersion(t *testing.T) {
 			if got := ws.Index.Grammars().String(); got != tc.grammars {
 				t.Fatalf("grammars = %s, want %s", got, tc.grammars)
 			}
-			uri := "file://" + filepath.Join(dir, "a.php")
+			uri := symbols.PathToURI(filepath.Join(dir, "a.php"))
 			ws.Index.IndexFile(uri, php74Declarations)
 			if got := chosenGrammar(ws, uri); got != tc.file {
 				t.Errorf("a.php is read as PHP %s, want %s", got, tc.file)
@@ -93,7 +93,7 @@ func TestAProjectOfUnknownVersionReadsEachFileAsThePHPItParsesOn(t *testing.T) {
 		{"php8.php", "<?php\nenum Suit { case Hearts; }\n#[Marker]\nclass Card { public function __construct(public readonly Suit $suit) {} }\n", token.Latest},
 	}
 	for _, f := range files {
-		uri := "file://" + filepath.Join(dir, f.name)
+		uri := symbols.PathToURI(filepath.Join(dir, f.name))
 		ws.Index.IndexFile(uri, f.source)
 		got := chosenGrammar(ws, uri)
 		if got != f.grammar {
@@ -120,7 +120,7 @@ func TestAnEditedFileKeepsItsGrammarUntilTheNewestReadsItCleanly(t *testing.T) {
 	writeTestFile(t, filepath.Join(dir, "composer.json"), `{"require":{"php":">=7.4"}}`)
 	profile, _ := ResolveBuiltinProfileWithConfig(dir, "", time.Second, nil, nil)
 	ws := New(Options{RootPath: dir, Framework: "none", BuiltinProfile: profile})
-	uri := "file://" + filepath.Join(dir, "a.php")
+	uri := symbols.PathToURI(filepath.Join(dir, "a.php"))
 	edits := []struct {
 		name, source string
 		want         token.Version
@@ -144,7 +144,7 @@ func TestAFileBeingTypedKeepsTheNewestGrammarsTree(t *testing.T) {
 	writeTestFile(t, filepath.Join(dir, "composer.json"), `{"require":{"php":">=7.4"}}`)
 	profile, _ := ResolveBuiltinProfileWithConfig(dir, "", time.Second, nil, nil)
 	ws := New(Options{RootPath: dir, Framework: "none", BuiltinProfile: profile})
-	uri := "file://" + filepath.Join(dir, "a.php")
+	uri := symbols.PathToURI(filepath.Join(dir, "a.php"))
 	ws.Index.IndexFile(uri, "<?php\n#[Marker]\nclass Typing {\n    public function run(): void {\n        $this->\n    }\n}\n")
 	if got := chosenGrammar(ws, uri); got != token.Latest {
 		t.Errorf("a.php is read as PHP %s while typing, want %s", got, token.Latest)
@@ -159,7 +159,7 @@ func TestTheIndexReadsAttributesOfAProjectThatAlsoRunsOnPHP8(t *testing.T) {
 	writeTestFile(t, filepath.Join(dir, "composer.json"), `{"require":{"php":">=7.4"}}`)
 	profile, _ := ResolveBuiltinProfileWithConfig(dir, "", time.Second, nil, nil)
 	ws := New(Options{RootPath: dir, Framework: "none", BuiltinProfile: profile})
-	ws.Index.IndexFile("file://"+filepath.Join(dir, "a.php"), "<?php\n#[Marker] class After {}\n")
+	ws.Index.IndexFile(symbols.PathToURI(filepath.Join(dir, "a.php")), "<?php\n#[Marker] class After {}\n")
 	if after := ws.Index.Lookup("After"); after == nil || after.Attribute("Marker") == nil {
 		t.Errorf("class After = %+v, want its #[Marker]", after)
 	}
@@ -212,7 +212,7 @@ func TestARefreshedProfileBringsItsGrammars(t *testing.T) {
 	if got := ws.Index.Grammars().String(); got != "7.4-8.6" {
 		t.Fatalf("grammars = %s, want 7.4-8.6", got)
 	}
-	uri := "file://" + filepath.Join(dir, "b.php")
+	uri := symbols.PathToURI(filepath.Join(dir, "b.php"))
 	ws.Index.IndexFile(uri, "<?php\n#[Marker]\nclass Card {}\n")
 	if got := chosenGrammar(ws, uri); got != token.Latest {
 		t.Errorf("b.php is read as PHP %s, want %s", got, token.Latest)
@@ -247,8 +247,8 @@ func TestSymfonyCommandsAreReadWithTheProjectsPHPVersion(t *testing.T) {
 		writeTestFile(t, filepath.Join(dir, "composer.json"), `{"require":{"php":"`+tc.php+`"}}`)
 		profile, _ := ResolveBuiltinProfileWithConfig(dir, filepath.Join(dir, "missing-php"), time.Second, nil, nil)
 		ws := New(Options{RootPath: dir, Framework: "symfony", BuiltinProfile: profile})
-		ws.UpdateFile("file://"+filepath.Join(dir, "src", "AttributeCommand.php"), "<?php\nuse Symfony\\Component\\Console\\Attribute\\AsCommand;\n#[AsCommand('app:attribute')]\nclass AttributeCommand {}\n")
-		ws.UpdateFile("file://"+filepath.Join(dir, "src", "LegacyCommand.php"), "<?php\nclass LegacyCommand { protected static $defaultName = 'app:legacy'; }\n")
+		ws.UpdateFile(symbols.PathToURI(filepath.Join(dir, "src", "AttributeCommand.php")), "<?php\nuse Symfony\\Component\\Console\\Attribute\\AsCommand;\n#[AsCommand('app:attribute')]\nclass AttributeCommand {}\n")
+		ws.UpdateFile(symbols.PathToURI(filepath.Join(dir, "src", "LegacyCommand.php")), "<?php\nclass LegacyCommand { protected static $defaultName = 'app:legacy'; }\n")
 		if got := strings.Join(ws.SymfonyCommands.Names(), " "); got != tc.want {
 			t.Errorf("PHP %s: commands %q, want %q", tc.php, got, tc.want)
 		}

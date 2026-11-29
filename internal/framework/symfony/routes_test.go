@@ -253,7 +253,7 @@ class DashboardController
 	kernel := filepath.Join(root, "src", "Kernel.php")
 	mustWriteFile(t, kernel, "<?php\nnamespace App;\nclass Kernel {}\n")
 	idx := symbols.NewIndex()
-	idx.IndexFileWithSource("file://"+filepath.ToSlash(kernel), "<?php\nnamespace App;\nclass Kernel {}\n", symbols.SourceProject)
+	idx.IndexFileWithSource(symbols.PathToURI(kernel), "<?php\nnamespace App;\nclass Kernel {}\n", symbols.SourceProject)
 
 	got := map[string]string{}
 	for _, route := range DiscoverRoutes(idx) {

@@ -239,10 +239,10 @@ func TestFindReferencesReadsVendorFilesThatMentionTheName(t *testing.T) {
 		if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		idx.IndexFileWithSource("file://"+path, src, symbols.SourceVendor)
+		idx.IndexFileWithSource(symbols.PathToURI(path), src, symbols.SourceVendor)
 	}
 	a := NewAnalyzer(idx, container.NewContainerAnalyzer(idx, "/tmp", "none"))
-	widget := "file://" + filepath.Join(dir, "Widget.php")
+	widget := symbols.PathToURI(filepath.Join(dir, "Widget.php"))
 	byFile := map[string]int{}
 	for _, loc := range a.FindAllReferences(widget, files["Widget.php"], protocol.Position{Line: 2, Character: 7}, nil) {
 		byFile[filepath.Base(symbols.URIToPath(loc.URI))]++

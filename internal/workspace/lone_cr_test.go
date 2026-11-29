@@ -19,7 +19,7 @@ func TestAnIDEHelperFileWithLoneCRsIsIndexedOnItsLines(t *testing.T) {
 	if sym == nil || sym.Range.Start.Line != 2 {
 		t.Fatalf("the IDE helper's class is declared on its third line: %+v", sym)
 	}
-	if src := ws.Index.GetFileSource("file://" + filepath.Join(root, "_ide_helper.php")); src != "<?php\nnamespace App;\nclass Helped {}\n" {
+	if src := ws.Index.GetFileSource(symbols.PathToURI(filepath.Join(root, "_ide_helper.php"))); src != "<?php\nnamespace App;\nclass Helped {}\n" {
 		t.Errorf("the IDE helper's text is kept with its lone CRs read as newlines: %q", src)
 	}
 }

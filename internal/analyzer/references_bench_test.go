@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/Tusk-PHP/lsp/internal/protocol"
+	"github.com/Tusk-PHP/lsp/internal/symbols"
 	"github.com/Tusk-PHP/lsp/internal/workspace"
 )
 
@@ -34,7 +35,7 @@ func BenchmarkFindReferencesLaravel(b *testing.B) {
 			b.Fatal(err)
 		}
 		source := string(content)
-		uri := "file://" + path
+		uri := symbols.PathToURI(path)
 		i := strings.Index(source, c.needle) + len(c.needle) - 1
 		pos := protocol.Position{Line: strings.Count(source[:i], "\n"), Character: i - strings.LastIndex(source[:i], "\n") - 1}
 		b.Run(c.name, func(b *testing.B) {

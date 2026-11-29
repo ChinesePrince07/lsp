@@ -361,7 +361,7 @@ class Author extends Model
 		t.Fatal(err)
 	}
 	idx := symbols.NewIndex()
-	idx.IndexFile("file://"+path, src)
+	idx.IndexFile(symbols.PathToURI(path), src)
 	model := idx.Lookup(`App\Models\Author`)
 	analyzeModelSource(idx, model, newModelSource(src, phpparser.OnlyGrammar(token.Latest)))
 	for prop, want := range map[string]string{
@@ -393,10 +393,10 @@ class Author extends Model
 		t.Errorf("relations: %q", rels)
 	}
 	analyzeModelSource(idx, &symbols.Symbol{FQN: `App\Models\Missing`}, newModelSource(src, phpparser.OnlyGrammar(token.Latest)))
-	if got := extractEloquentRelations(&symbols.Symbol{FQN: `App\Models\Author`, URI: "file://" + filepath.Join(dir, "gone.php")}, phpparser.OnlyGrammar(token.Latest)); got != nil {
+	if got := extractEloquentRelations(&symbols.Symbol{FQN: `App\Models\Author`, URI: symbols.PathToURI(filepath.Join(dir, "gone.php"))}, phpparser.OnlyGrammar(token.Latest)); got != nil {
 		t.Errorf("a missing file: %v", got)
 	}
-	analyzeModel(idx, &symbols.Symbol{FQN: `App\Models\Author`, URI: "file://" + filepath.Join(dir, "gone.php")})
+	analyzeModel(idx, &symbols.Symbol{FQN: `App\Models\Author`, URI: symbols.PathToURI(filepath.Join(dir, "gone.php"))})
 }
 
 func TestModelSourceOfAFileThatDidNotParseHasNoClass(t *testing.T) {

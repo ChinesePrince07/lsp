@@ -428,7 +428,7 @@ func TestLaravelFormRequestKeysFromAParentsRules(t *testing.T) {
 		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		idx.IndexFile("file://"+path, content)
+		idx.IndexFile(symbols.PathToURI(path), content)
 	}
 
 	fields := NewFrameworkArrayResolver(idx, dir, "laravel").ResolveMethodReturnKeys(`App\Http\Requests\StorePostRequest`, "validated")

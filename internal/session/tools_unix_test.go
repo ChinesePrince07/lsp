@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Tusk-PHP/lsp/internal/diagnostics"
+	"github.com/Tusk-PHP/lsp/internal/symbols"
 )
 
 func TestRunToolsKeepsFindingsUntilStopToolsStopsARun(t *testing.T) {
@@ -19,7 +20,7 @@ func TestRunToolsKeepsFindingsUntilStopToolsStopsARun(t *testing.T) {
 	if err := os.WriteFile(file, []byte("<?php\nstrlen(1);\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	uri := "file://" + file
+	uri := symbols.PathToURI(file)
 	phpstan := filepath.Join(dir, "phpstan")
 	finding := `{"totals": {"errors": 0, "file_errors": 1}, "files": {"` + file + `": {"errors": 1, "messages": [{"message": "Parameter #1 expects string", "line": 2, "identifier": "argument.type"}]}}}`
 	script := "#!/bin/sh\nd=$(dirname \"$0\")\nif [ -e \"$d/block\" ]; then\n  touch \"$d/started\"\n  exec sleep 30\nfi\ncat <<'JSON'\n" + finding + "\nJSON\nexit 1\n"

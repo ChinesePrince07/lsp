@@ -26,7 +26,7 @@ func TestVendorSourcesAreReadFromDisk(t *testing.T) {
 	if err := os.WriteFile(path, []byte(source), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	uri := "file://" + path
+	uri := PathToURI(path)
 	idx := NewIndex()
 	idx.IndexFileWithSource(uri, source, SourceVendor)
 
@@ -93,7 +93,7 @@ func TestShadowedVendorDeclarationKeepsItsSourceOnDisk(t *testing.T) {
 	if err := os.WriteFile(path, []byte(vendor), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	vendorURI := "file://" + path
+	vendorURI := PathToURI(path)
 	idx := NewIndex()
 	idx.IndexFileWithSource(vendorURI, vendor, SourceVendor)
 	idx.IndexFileWithSource("file:///app/Str.php", "<?php\nnamespace Lib;\nclass Str { public function local() {} }\n", SourceProject)
@@ -153,11 +153,11 @@ func BenchmarkGetFileSource(b *testing.B) {
 		src  SymbolSource
 	}{{"project", SourceProject}, {"vendor", SourceVendor}} {
 		idx := NewIndex()
-		idx.IndexFileWithSource("file://"+path, string(data), c.src)
+		idx.IndexFileWithSource(PathToURI(path), string(data), c.src)
 		b.Run(c.name, func(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
-				idx.GetFileSource("file://" + path)
+				idx.GetFileSource(PathToURI(path))
 			}
 		})
 	}

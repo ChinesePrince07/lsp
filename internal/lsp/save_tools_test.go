@@ -6,6 +6,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/Tusk-PHP/lsp/internal/symbols"
 )
 
 type endedToolRuns struct {
@@ -40,7 +42,7 @@ func saveOpenOrder(t *testing.T, latest bool) (*endedToolRuns, string) {
 	<-h.server.indexed
 	analysis := &endedToolRuns{fileAnalysis: h.server.analysis, latest: latest, ran: make(chan struct{}, 1)}
 	h.server.analysis = analysis
-	uri := "file://" + filepath.Join(root, "app/Order.php")
+	uri := symbols.PathToURI(filepath.Join(root, "app/Order.php"))
 	h.notify("textDocument/didOpen", map[string]interface{}{"textDocument": map[string]interface{}{"uri": uri, "languageId": "php", "version": 1, "text": text}})
 	h.notify("textDocument/didSave", map[string]interface{}{"textDocument": map[string]interface{}{"uri": uri}})
 	select {
