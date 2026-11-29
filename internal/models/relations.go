@@ -193,7 +193,7 @@ func symfonyEntities(index *symbols.Index) []indexedEntity {
 			continue
 		}
 		content := string(raw)
-		if !strings.Contains(content, doctrineMapping[:len(doctrineMapping)-1]) {
+		if !strings.Contains(content, doctrineMappingNamespace) {
 			continue
 		}
 		for _, entity := range doctrineEntities(parser.ParseFileIn(content, index.GrammarOf(uri))) {

@@ -70,7 +70,10 @@ var (
 	repoClassRe      = regexp.MustCompile(`repositoryClass\s*[:=]\s*([A-Za-z_\\]+)::class`)
 )
 
-const doctrineMapping = `Doctrine\ORM\Mapping\`
+const (
+	doctrineMappingNamespace = `Doctrine\ORM\Mapping`
+	doctrineMapping          = doctrineMappingNamespace + `\`
+)
 
 var doctrineRelationKinds = []string{"OneToOne", "OneToMany", "ManyToOne", "ManyToMany"}
 
@@ -190,7 +193,7 @@ func AnalyzeDoctrineEntities(index *symbols.Index, rootPath string) {
 // analyzeDoctrineSource injects the members of the Doctrine entities declared
 // in source, one file's text.
 func analyzeDoctrineSource(index *symbols.Index, rootPath, source string) {
-	if !strings.Contains(source, doctrineMapping[:len(doctrineMapping)-1]) {
+	if !strings.Contains(source, doctrineMappingNamespace) {
 		return
 	}
 	for _, entity := range doctrineEntities(parser.ParseFileIn(source, index.Grammars())) {
