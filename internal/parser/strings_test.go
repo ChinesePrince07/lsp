@@ -12,7 +12,7 @@ func TestConstantString(t *testing.T) {
 		{Token{Kind: TokenStringLiteral, Value: `'a\'b\\c\d'`}, `a'b\c\d`, true},
 		{Token{Kind: TokenStringLiteral, Value: `"a\"b\\c\nd\$e"`}, "a\"b\\c\nd$e", true},
 		{Token{Kind: TokenStringLiteral, Value: `"path/$name.php"`}, "", false},
-		{Token{Kind: TokenStringLiteral, Value: `"\x41"`}, "", false},
+		{Token{Kind: TokenStringLiteral, Value: `"\x41"`}, "A", true},
 		{Token{Kind: TokenStringLiteral, Value: `"trailing\"`}, `trailing\`, true},
 		{Token{Kind: TokenStringLiteral, Value: "<<<EOT\nx\nEOT"}, "", false},
 		{Token{Kind: TokenStringLiteral, Value: `'mismatched"`}, "", false},

@@ -4,7 +4,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/Tusk-PHP/lsp/internal/php/ast"
 	"github.com/Tusk-PHP/lsp/internal/php/lexer"
 	"github.com/Tusk-PHP/lsp/internal/php/token"
 	"github.com/Tusk-PHP/lsp/internal/types"
@@ -88,16 +87,8 @@ func (args AttributeArgs) Get(name string, position int) (string, bool) {
 	return "", false
 }
 
-func ConstantStringExpr(src string, e ast.Expr) (string, bool) {
-	literal, ok := e.(*ast.Literal)
-	if !ok || literal.Kind != token.ConstantString {
-		return "", false
-	}
-	return StringLiteral(literal.Bounds().Text(src))
-}
-
 func StringLiteral(value string) (string, bool) {
-	return lexer.StringValue(value)
+	return lexer.Unquote(value)
 }
 
 type ParamNode struct {

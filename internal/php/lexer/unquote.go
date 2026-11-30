@@ -32,16 +32,14 @@ func Unquote(lit string) (string, bool) {
 			i++
 			continue
 		}
-		if isNumericEscape(next) {
-			return "", false
+		if n, width := escapedNumber(body[i+1:]); width > 0 {
+			out.WriteString(n)
+			i += width
+			continue
 		}
 		out.WriteByte(c)
 	}
 	return out.String(), true
-}
-
-func isNumericEscape(c byte) bool {
-	return c == 'x' || c == 'u' || '0' <= c && c <= '7'
 }
 
 func singleQuotedValue(body string) string {
@@ -57,44 +55,6 @@ func singleQuotedValue(body string) string {
 		out.WriteByte(body[i])
 	}
 	return out.String()
-}
-
-func StringValue(value string) (string, bool) {
-	if len(value) < 2 || value[0] != value[len(value)-1] || value[0] != '\'' && value[0] != '"' {
-		return "", false
-	}
-	body := value[1 : len(value)-1]
-	if !strings.ContainsRune(body, '\\') {
-		return body, true
-	}
-	if value[0] == '\'' {
-		return singleQuotedValue(body), true
-	}
-	return doubleQuotedValue(body), true
-}
-
-func doubleQuotedValue(body string) string {
-	var b strings.Builder
-	for i := 0; i < len(body); i++ {
-		c := body[i]
-		if c != '\\' || i+1 == len(body) {
-			b.WriteByte(c)
-			continue
-		}
-		next := body[i+1]
-		if escaped, ok := doubleQuotedEscapes[next]; ok {
-			b.WriteByte(escaped)
-			i++
-			continue
-		}
-		if n, width := escapedNumber(body[i+1:]); width > 0 {
-			b.WriteString(n)
-			i += width
-			continue
-		}
-		b.WriteByte(c)
-	}
-	return b.String()
 }
 
 func escapedNumber(s string) (string, int) {

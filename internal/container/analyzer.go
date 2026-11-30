@@ -179,7 +179,7 @@ func parseFacadeAccessorReturn(source string, grammars phpparser.GrammarRange) s
 		}
 		for _, stmt := range method.Body.Stmts {
 			if ret, ok := stmt.(*ast.Return); ok && ret.Value != nil {
-				accessor, _ = parser.ConstantStringExpr(source, ret.Value)
+				accessor, _ = ast.StringValue(ret.Value, source)
 				break
 			}
 		}
@@ -617,7 +617,7 @@ func (c configCalls) serviceName(e ast.Expr) string {
 	if e == nil {
 		return ""
 	}
-	if value, ok := parser.ConstantStringExpr(c.src, e); ok {
+	if value, ok := ast.StringValue(e, c.src); ok {
 		return value
 	}
 	fetch, ok := e.(*ast.ClassConstFetch)
