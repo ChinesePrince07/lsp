@@ -57,9 +57,10 @@ func (r *BuiltinUnavailableRule) Check(file *parser.FileNode, source string, ind
 	for _, ref := range refs.classes {
 		name := syntax.text(ref.name)
 		line, col := syntax.position(ref.name)
-		if ref.attribute {
+		switch ref.kind {
+		case referenceAttribute:
 			findings = append(findings, r.attributeFinding(syntax, ref.name, name, line, col, file, index)...)
-		} else {
+		case referenceUse:
 			findings = append(findings, r.classLikeFinding(syntax, ref.name, name, line, col, file, index)...)
 		}
 	}

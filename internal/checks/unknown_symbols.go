@@ -28,11 +28,11 @@ func (r *UnknownClassRule) Check(file *parser.FileNode, source string, index *sy
 	for _, ref := range syntax.references().classes {
 		name := syntax.text(ref.name)
 		line, col := syntax.position(ref.name)
-		if classLikeKnown(name, line, col, file, index) || ref.attribute && isPHPBuiltinAttribute(name, line, col, file) {
+		if classLikeKnown(name, line, col, file, index) || ref.kind == referenceAttribute && isPHPBuiltinAttribute(name, line, col, file) {
 			continue
 		}
 		kind := "class"
-		if ref.attribute {
+		if ref.kind == referenceAttribute {
 			kind = "attribute"
 		}
 		findings = append(findings, syntax.at(ref.name, Finding{

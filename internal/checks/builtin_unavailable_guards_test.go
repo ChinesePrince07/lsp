@@ -56,3 +56,26 @@ func TestBuiltinUnavailableFollowsVersionChecksAndReportsOnce(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+// Symfony's cache adapters test `$connection instanceof \Redis` without
+// ext-redis: the test is just false where PHP has no Redis class, so it is
+// never reported. Static access and `new` still are.
+func TestBuiltinUnavailableSkipsTheClassAnInstanceofTests(t *testing.T) {
+	src := "<?php\nfunction is_redis($c) {\n    return $c instanceof \\Redis || $c instanceof Redis;\n}\nfunction make() { return new \\Redis(); }\n"
+	got := unavailableAndUnknown(t, src, "8.4")
+	if len(got) != 1 || !strings.Contains(got[0], "Class 'Redis' requires ext-redis") {
+		t.Errorf("only the `new` is reported, got %q", got)
+	}
+}
+
+// Code that supports PHP 7.4 and 8 catches `\TypeError | \ValueError`: PHP
+// looks a catch type up only to match what was thrown, so on 7.4 the
+// ValueError clause just never matches. A class nobody declares still is
+// unknown.
+func TestBuiltinUnavailableSkipsTheClassesACatchTests(t *testing.T) {
+	src := "<?php\ntry { f(); } catch (\\TypeError | \\ValueError $e) {} catch (\\UnhandledMatchError | Missing $e) {}\nfunction f() {}\n"
+	got := unavailableAndUnknown(t, src, "7.4")
+	if len(got) != 1 || got[0] != "unknown-class: Unknown class 'Missing'" {
+		t.Errorf("only the undeclared class is reported, got %q", got)
+	}
+}

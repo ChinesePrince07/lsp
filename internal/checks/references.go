@@ -8,9 +8,17 @@ import (
 	"github.com/Tusk-PHP/lsp/internal/php/token"
 )
 
+type referenceKind uint8
+
+const (
+	referenceUse referenceKind = iota
+	referenceAttribute
+	referenceTypeTest
+)
+
 type classReference struct {
-	name      *ast.Name
-	attribute bool
+	name *ast.Name
+	kind referenceKind
 }
 
 type functionCall struct {
@@ -46,18 +54,18 @@ func collectReferences(tree *ast.File) *references {
 			refs.members = append(refs.members, memberReference{owner: owner, name: id, args: args, static: static, presence: present[n]})
 		}
 	}
-	class := func(e ast.Expr) {
+	class := func(e ast.Expr, kind referenceKind) {
 		if c, ok := e.(*ast.ConstFetch); ok {
 			named[c] = true
 			if c.Name != nil {
-				refs.classes = append(refs.classes, classReference{name: c.Name})
+				refs.classes = append(refs.classes, classReference{name: c.Name, kind: kind})
 			}
 		}
 	}
-	classes := func(names ...*ast.Name) {
+	classes := func(kind referenceKind, names ...*ast.Name) {
 		for _, n := range names {
 			if n != nil {
-				refs.classes = append(refs.classes, classReference{name: n})
+				refs.classes = append(refs.classes, classReference{name: n, kind: kind})
 			}
 		}
 	}
@@ -87,10 +95,10 @@ func collectReferences(tree *ast.File) *references {
 			member(n, n.Object, n.Name, n.Args, false)
 		case *ast.ClassConstFetch:
 			member(n, n.Class, n.Name, nil, true)
-			class(n.Class)
+			class(n.Class, referenceUse)
 		case *ast.StaticCall:
 			member(n, n.Class, n.Name, n.Args, true)
-			class(n.Class)
+			class(n.Class, referenceUse)
 		case *ast.Call:
 			if c, ok := n.Callee.(*ast.ConstFetch); ok {
 				named[c] = true
@@ -103,23 +111,23 @@ func collectReferences(tree *ast.File) *references {
 				refs.constants = append(refs.constants, n.Name)
 			}
 		case *ast.New:
-			class(n.Class)
+			class(n.Class, referenceUse)
 		case *ast.InstanceOf:
-			class(n.Class)
+			class(n.Class, referenceTypeTest)
 		case *ast.StaticPropertyFetch:
-			class(n.Class)
+			class(n.Class, referenceUse)
 		case *ast.Catch:
-			classes(n.Types...)
+			classes(referenceTypeTest, n.Types...)
 		case *ast.ClassDecl:
-			classes(n.Extends)
-			classes(n.Implements...)
+			classes(referenceUse, n.Extends)
+			classes(referenceUse, n.Implements...)
 		case *ast.InterfaceDecl:
-			classes(n.Extends...)
+			classes(referenceUse, n.Extends...)
 		case *ast.EnumDecl:
-			classes(n.Implements...)
+			classes(referenceUse, n.Implements...)
 		case *ast.Attribute:
 			if n.Name != nil {
-				refs.classes = append(refs.classes, classReference{name: n.Name, attribute: true})
+				refs.classes = append(refs.classes, classReference{name: n.Name, kind: referenceAttribute})
 			}
 		}
 		return true

@@ -44,12 +44,15 @@ enum E implements M {}
 	}
 	classes := text(func(i int) string {
 		name := refs.classes[i].name.Bounds().Text(src)
-		if refs.classes[i].attribute {
+		switch refs.classes[i].kind {
+		case referenceAttribute:
 			return "#" + name
+		case referenceTypeTest:
+			return "?" + name
 		}
 		return name
 	}, len(refs.classes))
-	if want := []string{"#Attr", "Base", "I", "J", "Made", "Gone", "One", "Two", "Kind", "Stat", "Konst", "Prop", "static", "self", "K", "L", "M"}; !reflect.DeepEqual(classes, want) {
+	if want := []string{"#Attr", "Base", "I", "J", "Made", "?Gone", "?One", "?Two", "?Kind", "Stat", "Konst", "Prop", "static", "self", "K", "L", "M"}; !reflect.DeepEqual(classes, want) {
 		t.Errorf("classes: %v", classes)
 	}
 	calls := text(func(i int) string { return refs.calls[i].name.Bounds().Text(src) }, len(refs.calls))
