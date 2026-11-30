@@ -2,6 +2,8 @@ package analyzer
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -440,5 +442,24 @@ func TestMentionsReadsDocTypesAndInterpolatedCode(t *testing.T) {
 		if got := mentions(c.src, c.sym); got != c.want {
 			t.Errorf("mentions(%q, %s) = %v, want %v", c.src, c.sym.Name, got, c.want)
 		}
+	}
+}
+
+func TestReferencesReadTemplatesNotOpenFromDisk(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "room.blade.php")
+	if err := os.WriteFile(path, []byte("<div>{{ \\App\\Room::class }}</div>\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	onDisk := symbols.PathToURI(path)
+	a, read := setupRenameAnalyzer(map[string]string{"file:///Room.php": referencesRoom})
+	a.index.AddTemplateFile(onDisk)
+	a.index.AddTemplateFile("file:///views/missing.blade.php")
+	var got []string
+	for _, l := range a.FindAllReferences("file:///Room.php", referencesRoom, positionOf(t, referencesRoom, "Room {"), read) {
+		got = append(got, fmt.Sprintf("%s:%d:%d", l.URI, l.Range.Start.Line, l.Range.Start.Character))
+	}
+	slices.Sort(got)
+	if want := []string{"file:///Room.php:3:6", onDisk + ":0:13"}; !slices.Equal(got, want) {
+		t.Errorf("references of Room = %v, want the declaration and the template read from disk, and nothing from the missing one", got)
 	}
 }
