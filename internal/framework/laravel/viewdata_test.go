@@ -238,6 +238,26 @@ class Welcome extends Mailable
 	}
 }
 
+func TestViewDataKeepsTheNamespaceAcrossAnUnfinishedNamespace(t *testing.T) {
+	for _, tail := range []string{"namespace;\n", "namespace"} {
+		d := NewViewData("/app")
+		d.IndexFile("file:///app/app/Mail/Welcome.php", `<?php
+namespace App\Mail;
+
+class Welcome extends Mailable
+{
+    public function content(): Content
+    {
+        return new Content(view: 'mail.welcome', with: ['name' => 'x']);
+    }
+}
+`+tail)
+		if in := d.Inputs("mail.welcome"); len(in.Classes) != 1 || in.Classes[0] != `App\Mail\Welcome` {
+			t.Errorf("with %q at the end: classes rendering mail.welcome = %v, want App\\Mail\\Welcome", tail, in.Classes)
+		}
+	}
+}
+
 func TestViewDataResolvesAliasedAndFullyQualifiedComposers(t *testing.T) {
 	d := NewViewData("/app")
 	d.IndexFile("file:///app/app/Providers/AppServiceProvider.php", `<?php
