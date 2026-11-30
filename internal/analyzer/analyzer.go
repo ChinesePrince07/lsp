@@ -1526,12 +1526,10 @@ func (a *Analyzer) GetCodeActions(uri, source string, params protocol.CodeAction
 		return actions
 	}
 
-	file := parser.ParseFileIn(source, a.index.GrammarOf(uri))
-	if file == nil {
-		return actions
-	}
+	tree := parser.ParseTreeIn(source, a.index.GrammarOf(uri))
+	file := parser.FileNodeOf(source, tree)
 
-	actions = append(actions, a.unknownClassCodeActions(uri, source, file, params)...)
+	actions = append(actions, a.unknownClassCodeActions(uri, source, tree, file, params)...)
 	actions = append(actions, a.importUnusedImportQuickFixes(uri, source, params)...)
 	actions = append(actions, IgnoreDiagnosticActions(uri, source, params)...)
 	if action := a.generateConstructorCodeAction(uri, source, parseResult, params.Context.Only, params.Range.Start); action != nil {

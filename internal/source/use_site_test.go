@@ -3,6 +3,7 @@ package sourcectx
 import (
 	"testing"
 
+	"github.com/Tusk-PHP/lsp/internal/parser"
 	phpparser "github.com/Tusk-PHP/lsp/internal/php/parser"
 	"github.com/Tusk-PHP/lsp/internal/php/token"
 	"github.com/Tusk-PHP/lsp/internal/protocol"
@@ -49,5 +50,26 @@ func TestUseSiteInsertSeparatesTheImportFromCodeBelow(t *testing.T) {
 		if edit.NewText != tc.want || edit.Range.Start != at || edit.Range.End != at {
 			t.Errorf("Insert = %+v, want %q at line 3", edit, tc.want)
 		}
+	}
+}
+
+func TestImportsAnswerTheBlockAndItsUseSiteAtAPosition(t *testing.T) {
+	src := "<?php\nnamespace A;\nuse X\\Dep;\nnew Dep();\nnamespace B;\nuse Y\\Other;\nnew Other();\n"
+	tree := parser.ParseTreeIn(src, phpparser.OnlyGrammar(token.Latest))
+	imports := ImportsOf(src, tree, parser.FileNodeOf(src, tree))
+	for _, tc := range []struct {
+		marker, namespace, use string
+		line                   int
+	}{
+		{"new Dep", "A", `X\Dep`, 3},
+		{"new Other", "B", `Y\Other`, 6},
+	} {
+		view, site := imports.At(positionOf(t, src, tc.marker))
+		if view.Namespace != tc.namespace || len(view.Uses) != 1 || view.Uses[0].FullName != tc.use || site.Line != tc.line {
+			t.Errorf("at %q: namespace %q, uses %+v, site %+v; want %q, %s, line %d", tc.marker, view.Namespace, view.Uses, site, tc.namespace, tc.use, tc.line)
+		}
+	}
+	if view, _ := ImportsOf(src, tree, nil).At(protocol.Position{Line: 3}); view != nil {
+		t.Errorf("a file that didn't parse has no view, got %+v", view)
 	}
 }

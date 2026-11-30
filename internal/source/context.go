@@ -96,13 +96,15 @@ type Document struct {
 	result  *parser.ParseResult
 	tree    *ast.File
 	file    *parser.FileNode
+	views   blockViews
 	fqns    map[*ast.Identifier]string
 }
 
 func NewDocument(uri, source string, grammars phpparser.GrammarRange) *Document {
 	result := parser.New().Parse(source)
 	tree := parser.ParseTreeIn(source, grammars)
-	return &Document{uri: uri, source: source, lines: result.Lines, offsets: ast.NewLines(source), result: result, tree: tree, file: parser.FileNodeOf(source, tree)}
+	file := parser.FileNodeOf(source, tree)
+	return &Document{uri: uri, source: source, lines: result.Lines, offsets: ast.NewLines(source), result: result, tree: tree, file: file, views: blockViews{file: file}}
 }
 
 func (d *Document) Tokens() []parser.Token {
@@ -162,7 +164,7 @@ func (d *Document) nameAt(pos protocol.Position) (*NameContext, cursorDeclaratio
 		Line:            line,
 		JoinedLine:      joinedLine,
 		JoinedWordStart: joinedWordStart,
-		File:            at.fileView(),
+		File:            d.views.at(at.ns, pos),
 		Called:          called,
 		FunctionCall:    called && accessKind == AccessNone,
 		Callback:        callbackAt(d.result.Tokens, d.lines, wordRange),
@@ -293,15 +295,6 @@ func (d *Document) declarationsAt(pos protocol.Position) cursorDeclarations {
 		at.enclose(stmt)
 	}
 	return at
-}
-
-func (at *cursorDeclarations) fileView() *parser.FileNode {
-	if at.ns == nil {
-		return at.doc.file
-	}
-	view := *at.doc.file
-	view.Namespace, view.Uses = at.ns.Name, importsBefore(at.ns.Uses, at.pos.Line, at.pos.Character)
-	return &view
 }
 
 func (at *cursorDeclarations) enclose(n ast.Node) {
