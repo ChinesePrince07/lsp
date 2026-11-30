@@ -12,7 +12,6 @@ import (
 
 	"github.com/Tusk-PHP/lsp/internal/config"
 	frameworklaravel "github.com/Tusk-PHP/lsp/internal/framework/laravel"
-	"github.com/Tusk-PHP/lsp/internal/parser"
 	"github.com/Tusk-PHP/lsp/internal/symbols"
 )
 
@@ -276,10 +275,7 @@ func injectSymfonySchemaProperties(index *symbols.Index, schema *Schema, rootPat
 // injectDoctrineSchemaSource adds the schema's columns to the Doctrine
 // entities declared in source, one file's text.
 func injectDoctrineSchemaSource(index *symbols.Index, schema *Schema, content string) {
-	if !strings.Contains(content, doctrineMappingNamespace) {
-		return
-	}
-	for _, entity := range doctrineEntities(parser.ParseFileIn(content, index.Grammars())) {
+	for _, entity := range doctrineEntitiesIn(content, index.Grammars()) {
 		sym := index.Lookup(entity.fqn)
 		if sym == nil {
 			continue

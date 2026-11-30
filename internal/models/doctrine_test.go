@@ -454,3 +454,29 @@ class Tag
 		t.Errorf("the property is listed once: %d", members)
 	}
 }
+
+func TestDoctrineColumnsThroughAGroupUse(t *testing.T) {
+	source := `<?php
+namespace App\Entity;
+
+use Doctrine\ORM\{Mapping as ORM, EntityRepository};
+
+#[ORM\Entity]
+class User
+{
+    #[ORM\Column(type: 'integer')]
+    private $rank;
+}
+`
+	idx, rootPath := setupDoctrineIndex(t, source)
+	AnalyzeDoctrineEntities(idx, rootPath)
+	if sym := idx.Lookup(`App\Entity\User::$rank`); sym == nil || sym.Type != "int" {
+		t.Errorf("User::$rank = %+v, want it typed int from its column", sym)
+	}
+}
+
+func TestDoctrineEntitiesOfAFileThatDidNotParse(t *testing.T) {
+	if got := doctrineEntities(nil); got != nil {
+		t.Errorf("entities = %+v, want none", got)
+	}
+}

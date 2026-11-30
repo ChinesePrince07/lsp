@@ -192,11 +192,7 @@ func symfonyEntities(index *symbols.Index) []indexedEntity {
 		if err != nil {
 			continue
 		}
-		content := string(raw)
-		if !strings.Contains(content, doctrineMappingNamespace) {
-			continue
-		}
-		for _, entity := range doctrineEntities(parser.ParseFileIn(content, index.GrammarOf(uri))) {
+		for _, entity := range doctrineEntitiesIn(string(raw), index.GrammarOf(uri)) {
 			sym := index.Lookup(entity.fqn)
 			if sym == nil || seen[entity.fqn] {
 				continue

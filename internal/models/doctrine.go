@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/Tusk-PHP/lsp/internal/parser"
+	phpparser "github.com/Tusk-PHP/lsp/internal/php/parser"
 	"github.com/Tusk-PHP/lsp/internal/symbols"
 )
 
@@ -71,7 +72,8 @@ var (
 )
 
 const (
-	doctrineMappingNamespace = `Doctrine\ORM\Mapping`
+	doctrineORM              = `Doctrine\ORM`
+	doctrineMappingNamespace = doctrineORM + `\Mapping`
 	doctrineMapping          = doctrineMappingNamespace + `\`
 )
 
@@ -84,7 +86,20 @@ type doctrineEntity struct {
 	entity  *parser.AttributeDef
 }
 
+// doctrineEntitiesIn reads the Doctrine entities declared in source. A file
+// that doesn't name Doctrine\ORM, in a use of the mapping namespace, a group
+// use or a qualified name, declares none and isn't parsed.
+func doctrineEntitiesIn(source string, grammars phpparser.GrammarRange) []doctrineEntity {
+	if !strings.Contains(source, doctrineORM) {
+		return nil
+	}
+	return doctrineEntities(parser.ParseFileIn(source, grammars))
+}
+
 func doctrineEntities(file *parser.FileNode) []doctrineEntity {
+	if file == nil {
+		return nil
+	}
 	resolve := func(name string) string {
 		return resolveWithUses(name, file.Namespace, file.Uses)
 	}
@@ -193,10 +208,7 @@ func AnalyzeDoctrineEntities(index *symbols.Index, rootPath string) {
 // analyzeDoctrineSource injects the members of the Doctrine entities declared
 // in source, one file's text.
 func analyzeDoctrineSource(index *symbols.Index, rootPath, source string) {
-	if !strings.Contains(source, doctrineMappingNamespace) {
-		return
-	}
-	for _, entity := range doctrineEntities(parser.ParseFileIn(source, index.Grammars())) {
+	for _, entity := range doctrineEntitiesIn(source, index.Grammars()) {
 		sym := index.Lookup(entity.fqn)
 		if sym == nil {
 			continue
