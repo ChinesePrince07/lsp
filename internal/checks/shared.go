@@ -155,6 +155,8 @@ func (f *fileSyntax) memberOperator(owner, name ast.Node) uint32 {
 				return end
 			}
 			i += uint32(line)
+		case rest[0] == ')':
+			i++
 		case rest[0] == '?':
 			return i + 1
 		default:

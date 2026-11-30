@@ -33,6 +33,10 @@ var builderDBColumnMethods = map[string]string{
 	"get": "columns",
 }
 
+// keysAliasSubqueries are the methods whose array keys name a subquery's
+// alias, `addSelect(['latest' => Post::select(...)])`, not a column.
+var keysAliasSubqueries = map[string]bool{"select": true, "addSelect": true, "get": true}
+
 var builderRelationMethods = map[string]string{
 	"with": "relations", "without": "relations",
 	"has": "relation", "doesntHave": "relation",
@@ -165,6 +169,9 @@ func (r *InvalidBuilderArgRule) checkCall(syntax *fileSyntax, call memberReferen
 	}
 	if array, ok := first.(*ast.Array); ok && onNameLine(array) {
 		for _, item := range array.Items {
+			if item == nil || item.Unpack || item.Key != nil && keysAliasSubqueries[method] {
+				continue
+			}
 			name := item.Key
 			if name == nil {
 				name = item.Value

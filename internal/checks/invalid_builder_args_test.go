@@ -449,3 +449,34 @@ Category::where(...$args);
 		t.Errorf("got\n%s", strings.Join(got, "\n"))
 	}
 }
+
+func TestInvalidBuilderArgStaysQuietAfterAParenthesizedReceiver(t *testing.T) {
+	checker := setupBuilderArgRule()
+	source := `<?php
+use App\Models\Category;
+(Category::join('products', 'products.category_id', '=', 'categories.id'))->where('title', 1);
+(clone $query)->where('title', 1);
+(Category::query())->where('missing', 1);
+`
+	assertNoFindings(t, checker.Check(parser.ParseFile(source, token.Latest), source, nil))
+}
+
+func TestInvalidBuilderArgSkipsArrayItemsThatNameNoColumn(t *testing.T) {
+	checker := setupBuilderArgRule()
+	source := `<?php
+use App\Models\Category;
+Category::select([, 'missing_after_a_comma']);
+Category::select([...$columns, 'name']);
+Category::addSelect(['latest_post' => Post::select('name')]);
+Category::select(['alias' => Category::query()]);
+Category::query()->get(['alias' => 'x']);
+`
+	var got []string
+	for _, f := range checker.Check(parser.ParseFile(source, token.Latest), source, nil) {
+		got = append(got, fmt.Sprintf("%d:%d-%d %s", f.StartLine, f.StartCol, f.EndCol, f.Message))
+	}
+	want := []string{"2:21-42 Unknown column 'missing_after_a_comma' on model 'Category'"}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("got\n%s", strings.Join(got, "\n"))
+	}
+}
