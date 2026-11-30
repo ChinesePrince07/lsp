@@ -7,6 +7,8 @@ import (
 
 	frameworklaravel "github.com/Tusk-PHP/lsp/internal/framework/laravel"
 	"github.com/Tusk-PHP/lsp/internal/parser"
+	"github.com/Tusk-PHP/lsp/internal/php/ast"
+	phpparser "github.com/Tusk-PHP/lsp/internal/php/parser"
 	"github.com/Tusk-PHP/lsp/internal/php/token"
 	"github.com/Tusk-PHP/lsp/internal/rule"
 )
@@ -478,5 +480,43 @@ Category::query()->get(['alias' => 'x']);
 	want := []string{"2:21-42 Unknown column 'missing_after_a_comma' on model 'Category'"}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("got\n%s", strings.Join(got, "\n"))
+	}
+}
+
+func TestInvalidBuilderArgFindsTheOperatorAfterCommentsBeforeIt(t *testing.T) {
+	checker := setupBuilderArgRule()
+	checker.ModelResolver = func(string, string, string, int, *parser.FileNode) frameworklaravel.QueriedModel {
+		return frameworklaravel.QueriedModel{FQN: "App\\Models\\Category"}
+	}
+	source := `<?php
+use App\Models\Category;
+Category::query() /* c */ ->where('missing', 1);
+Category::query() // c
+    ->where('missing', 2);
+Category::query() # c
+    ?->where('missing', 3);
+`
+	var got []string
+	for _, f := range checker.Check(parser.ParseFile(source, token.Latest), source, nil) {
+		got = append(got, fmt.Sprintf("%d:%d-%d", f.StartLine, f.StartCol, f.EndCol))
+	}
+	want := []string{"2:35-42", "4:13-20", "6:14-21"}
+	if strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Errorf("got %s, want %s", strings.Join(got, " "), strings.Join(want, " "))
+	}
+}
+
+func TestSharedParseFileWithoutSharedParses(t *testing.T) {
+	file := (*Shared)(nil).ParseFile("<?php\nclass A {}\n", phpparser.OnlyGrammar(token.Latest))
+	if file == nil || len(file.Classes) != 1 || file.Classes[0].Name != "A" {
+		t.Errorf("file = %+v, want class A", file)
+	}
+}
+
+func TestMemberOperatorWithNothingBeforeTheName(t *testing.T) {
+	syntax := newFileSyntax("<?php $a  b", token.Latest)
+	owner, name := &ast.Identifier{Span: ast.Span{Start: 6, End: 8}}, &ast.Identifier{Span: ast.Span{Start: 10, End: 11}}
+	if got := syntax.memberOperator(owner, name); got != 10 {
+		t.Errorf("operator at %d, want the name's start, 10", got)
 	}
 }

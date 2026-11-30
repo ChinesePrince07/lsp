@@ -144,17 +144,11 @@ func (f *fileSyntax) memberOperator(owner, name ast.Node) uint32 {
 		case strings.IndexByte(" \t\r\n", rest[0]) >= 0:
 			i++
 		case strings.HasPrefix(rest, "/*"):
-			close := strings.Index(rest[2:], "*/")
-			if close < 0 {
-				return end
-			}
-			i += uint32(close) + 4
+			_, after, _ := strings.Cut(rest[2:], "*/")
+			i = end - uint32(len(after))
 		case strings.HasPrefix(rest, "//") || rest[0] == '#':
-			line := strings.IndexByte(rest, '\n')
-			if line < 0 {
-				return end
-			}
-			i += uint32(line)
+			_, after, _ := strings.Cut(rest, "\n")
+			i = end - uint32(len(after))
 		case rest[0] == ')':
 			i++
 		case rest[0] == '?':
