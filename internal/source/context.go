@@ -67,7 +67,8 @@ type NameContext struct {
 
 type CursorContext struct {
 	NameContext
-	Scope *Scope
+	Scope  *Scope
+	NewUse UseSite
 }
 
 func (c *CursorContext) Name() *NameContext {
@@ -131,7 +132,7 @@ func (d *Document) At(pos protocol.Position) *CursorContext {
 	if name == nil {
 		return nil
 	}
-	return &CursorContext{NameContext: *name, Scope: at.scope()}
+	return &CursorContext{NameContext: *name, Scope: at.scope(), NewUse: useSitesOf(d.source, d.offsets, d.tree).at(at.offset)}
 }
 
 func (d *Document) NameAt(pos protocol.Position) *NameContext {
