@@ -285,18 +285,11 @@ type cursorDeclarations struct {
 
 func (d *Document) declarationsAt(pos protocol.Position) cursorDeclarations {
 	at := cursorDeclarations{doc: d, pos: pos, offset: offsetOf(d.source, d.offsets, pos), ns: d.file.NamespaceAt(pos.Line, pos.Character)}
-	var last *ast.Namespace
 	for _, stmt := range d.tree.Stmts {
 		if stmt.Bounds().Start > at.offset {
 			break
 		}
-		if ns, ok := stmt.(*ast.Namespace); ok {
-			last = ns
-		}
 		at.enclose(stmt)
-	}
-	if last != nil && last.Braced && at.offset > last.End {
-		at.ns = &parser.NamespaceNode{}
 	}
 	return at
 }

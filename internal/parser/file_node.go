@@ -119,6 +119,13 @@ func (b *fileNodeBuilder) enterNamespace(ns *NamespaceNode) {
 	b.file.Namespaces = append(b.file.Namespaces, ns)
 }
 
+func (b *fileNodeBuilder) closesBlock(n *ast.Namespace) bool {
+	if !n.Braced || n.End == 0 || b.src[n.End-1] != '}' {
+		return false
+	}
+	return len(n.Stmts) == 0 || n.End > n.Stmts[len(n.Stmts)-1].Bounds().End
+}
+
 func (b *fileNodeBuilder) qualify(name string) string {
 	if b.ns.Name != "" {
 		return b.ns.Name + "\\" + name
@@ -134,6 +141,10 @@ func (b *fileNodeBuilder) visit(n ast.Node, scope declScope) {
 		b.enterNamespace(&NamespaceNode{Name: b.file.Namespace, StartLine: line, StartCol: col})
 		for _, stmt := range n.Stmts {
 			b.visit(stmt, scope)
+		}
+		if b.closesBlock(n) {
+			line, col := b.position(n.End)
+			b.enterNamespace(&NamespaceNode{StartLine: line, StartCol: col})
 		}
 		return
 	case *ast.Use:

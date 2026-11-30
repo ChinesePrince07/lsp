@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/Tusk-PHP/lsp/internal/php/token"
@@ -77,8 +78,21 @@ func TestNamespaceAtFindsTheBlockAroundAPosition(t *testing.T) {
 	if got := braced.NamespaceAt(2, 4); got == nil || got.Name != "A" {
 		t.Errorf("inside the braced block A: %+v", got)
 	}
+	if got := braced.NamespaceAt(3, 1); got == nil || got.Name != "" || len(got.Uses) != 0 {
+		t.Errorf("after the braced block A's closing brace: %+v, want no namespace", got)
+	}
 	if got := braced.NamespaceAt(5, 4); got == nil || got.Name != "" || got == braced.NamespaceAt(0, 0) {
 		t.Errorf("inside the braced global block: %+v, want its own global namespace", got)
+	}
+	for name, src := range map[string]string{
+		"no statements":             "<?php\nnamespace A {\n",
+		"ending in a class's brace": "<?php\nnamespace A {\nclass C {}",
+	} {
+		unclosed := ParseFile(src, token.Latest)
+		line := strings.Count(src, "\n")
+		if got := unclosed.NamespaceAt(line, len(src)-strings.LastIndexByte(src, '\n')-1); got == nil || got.Name != "A" {
+			t.Errorf("%s: at the end of an unclosed braced block A: %+v", name, got)
+		}
 	}
 	if got := (*FileNode)(nil).NamespaceAt(0, 0); got != nil {
 		t.Errorf("no file has no namespace, got %+v", got)
