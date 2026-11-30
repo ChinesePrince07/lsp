@@ -375,6 +375,7 @@ return static function ($c) {
     $c->parameters()->set('app.one', 'a')->set('app.two', 'b');
     $p->set('app.three', 'c')->set('app.four', 'd');
     $s->set('app.first', Mailer::class)->set('app.second', Mailer::class);
+    $c->$configurator()->set('app.dynamic', Mailer::class);
 };
 `)
 	if b := ca.bindings["app.mailer"]; b == nil || b.Concrete != `App\Mailer` || b.Definition.Start.Line != 4 {
@@ -394,7 +395,10 @@ return static function ($c) {
 			t.Errorf("%s, set in a chain of services: %+v", id, b)
 		}
 	}
-	if len(ca.bindings) != 5 {
+	if b := ca.bindings["app.dynamic"]; b == nil {
+		t.Error("a set() on a configurator named at run time isn't taken for the parameter bag")
+	}
+	if len(ca.bindings) != 6 {
 		t.Errorf("only plain-string services are registered, never parameters, chained or not: %+v", ca.bindings)
 	}
 }
