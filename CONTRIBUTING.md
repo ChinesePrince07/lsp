@@ -167,7 +167,7 @@ Contributions written with AI tools are welcome, and so are those written by han
 
 ### Review
 
-- Pull requests are merged with **Rebase and merge**, so each commit lands on `main` as written.
+- Pull requests land on `main` as a fast-forward: each commit keeps its hash, so a stacked pull request stays on top of `main` once the one below it lands.
 - **What CI runs.** Every pull request runs the tests, except one that changes only Markdown outside `docs/`, images, `LICENSE` or `CODEOWNERS`. The conformance corpus, the field baselines and the reference-app benchmark are heavy, so they run only when a maintainer adds the `conformance` label: for changes to the parser, index, providers, diagnostics, typing, the benchmark or its workspaces. Once labelled, they run again on every push. They can also be started by hand from the Actions tab (**Conformance › Run workflow**, on any branch), and they run on `main` every night, with the full corpus and fuzzing.
 - Changes to the paths in [`.github/CODEOWNERS`](.github/CODEOWNERS) need the core maintainer's review: the project principles and ARCHITECTURE.md, CI and release workflows, dependencies, build scripts and the field baselines.
 - Architecture decisions are the core maintainer's. Expect questions on a pull request that adds packages or changes core code without an issue that agreed the approach.
@@ -247,8 +247,8 @@ Choose the version from the changes, following [SemVer](https://semver.org/) whi
 
 **When you merge a PR:**
 
-1. Merge with **Rebase and merge**. No squash merges or merge commits, so `main` keeps each commit as written.
-2. If an earlier merge left the PR conflicting, rebase it onto `main` before merging (maintainers can push to contributors' PR branches), and run the tests for the packages involved.
+1. Bring the PR onto `main`'s tip. If it's behind or conflicting, rebase it onto `main` (maintainers can push to contributors' PR branches, with `--force-with-lease`), run the tests for the packages involved, and wait for CI on the new head. A stack is rebased in order, each PR onto its new parent, and its author is told to reset their local branches before pushing again.
+2. Fast-forward `main` to the PR's head: `git push https://github.com/Tusk-PHP/lsp.git <head-sha>:main`. GitHub marks the PR merged once its head is on `main`. Don't use the **Rebase and merge** button: it gives every commit a new hash, which leaves the PRs stacked on it behind and in need of a rebase. No squash merges or merge commits either. The push is refused if `main` has moved on; then go back to step 1.
 3. Set the PR's milestone to the next release if it doesn't have one, so anyone looking at the PR can see which release it ships in.
 4. Make sure the PR description has a release note that reads well for users, or that the PR needs none (tests, refactors, docs for contributors). Don't add it to `CHANGELOG.md` yet.
 
