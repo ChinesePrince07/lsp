@@ -394,3 +394,9 @@ class Author extends Model
 	}
 	analyzeModel(idx, &symbols.Symbol{FQN: `App\Models\Author`, URI: "file://" + filepath.Join(dir, "gone.php")})
 }
+
+func TestModelSourceOfAFileThatDidNotParseHasNoClass(t *testing.T) {
+	if class, methods := (modelSource{}).class(`App\Models\User`); class != nil || methods != nil {
+		t.Errorf("class = %+v, methods = %+v, want none", class, methods)
+	}
+}

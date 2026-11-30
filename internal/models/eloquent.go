@@ -116,6 +116,9 @@ func newModelSource(source string, grammars phpparser.GrammarRange) modelSource 
 }
 
 func (m modelSource) class(fqn string) (*parser.ClassNode, map[string]*ast.Method) {
+	if m.file == nil {
+		return nil, nil
+	}
 	for i := range m.file.Classes {
 		if m.file.Classes[i].FullName != fqn {
 			continue
