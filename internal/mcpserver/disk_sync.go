@@ -110,8 +110,11 @@ func (s *Service) syncWithDisk(ctx context.Context) error {
 	if result.Config != nil {
 		rt.Session.SetConfig(result.Config)
 	}
-	if result.ProfileChanged {
+	if result.ProfileChange != workspace.ProfileKept {
 		s.profileSource.Store(&result.ProfileSource)
+	}
+	if result.ProfileChange == workspace.GrammarsChanged {
+		ws.ReparseForGrammars()
 	}
 	if configErr := (*workspace.ConfigError)(nil); errors.As(err, &configErr) {
 		return fmt.Errorf("re-read the project configuration: %w", configErr)

@@ -142,11 +142,14 @@ func (s *Server) refreshWorkspace() {
 			"message": "PHP LSP: some changed files could not be re-indexed: " + err.Error(),
 		})
 	}
-	if result.ProfileChanged {
+	if result.ProfileChange != workspace.ProfileKept {
 		s.logInfo(fmt.Sprintf("PHP LSP: PHP %s (source: %s)", result.Profile.PHPVersion, result.ProfileSource))
 	}
 	if result.Vendor {
 		s.logInfo(fmt.Sprintf("PHP LSP: Re-indexed %d vendor files after a Composer change", result.VendorFiles))
+	}
+	if result.ProfileChange == workspace.GrammarsChanged {
+		s.goSafe("workspace.ReparseForGrammars", s.reparseForGrammars)
 	}
 	s.handBackToEditor(result.EditorOpened)
 	for _, uri := range result.Files {
@@ -158,7 +161,13 @@ func (s *Server) refreshWorkspace() {
 	if configChanged {
 		s.session.ReanalyzeSaved()
 	}
-	if len(result.Files) > 0 || result.Composer || result.ProfileChanged || configChanged {
+	if len(result.Files) > 0 || result.Composer || result.ProfileChange != workspace.ProfileKept || configChanged {
+		s.republishOpenDocuments()
+	}
+}
+
+func (s *Server) reparseForGrammars() {
+	if s.workspace.ReparseForGrammars() > 0 {
 		s.republishOpenDocuments()
 	}
 }

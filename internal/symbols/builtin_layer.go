@@ -35,7 +35,10 @@ func (idx *Index) ReplaceBuiltins(profile BuiltinProfile) {
 	}
 	idx.mu.Lock()
 	defer idx.mu.Unlock()
-	idx.grammars = profile.Grammars
+	if idx.grammars != profile.Grammars {
+		idx.grammars = profile.Grammars
+		idx.grammarEpoch++
+	}
 	for uri := range idx.fileSymbols {
 		if isBuiltinURI(uri) {
 			idx.removeFileSymbols(uri)

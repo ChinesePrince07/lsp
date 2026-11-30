@@ -126,13 +126,33 @@ func (ws *Bootstrapped) Profile() symbols.BuiltinProfile {
 	return *ws.profile.Load()
 }
 
-func (ws *Bootstrapped) SetProfile(profile symbols.BuiltinProfile) bool {
+type ProfileChange int
+
+const (
+	ProfileKept ProfileChange = iota
+	BuiltinsChanged
+	GrammarsChanged
+)
+
+func (ws *Bootstrapped) SetProfile(profile symbols.BuiltinProfile) ProfileChange {
 	ws.profileMu.Lock()
 	defer ws.profileMu.Unlock()
-	if ws.Profile().Equal(profile) {
-		return false
+	previous := ws.Profile()
+	if previous.Equal(profile) {
+		return ProfileKept
 	}
 	ws.Index.ReplaceBuiltins(profile)
 	ws.profile.Store(&profile)
-	return true
+	if previous.Grammars != profile.Grammars {
+		return GrammarsChanged
+	}
+	return BuiltinsChanged
+}
+
+func (ws *Bootstrapped) ReparseForGrammars() int {
+	swapped, _ := ws.Index.ReparseForGrammars(ws.updateFromTree)
+	if swapped > 0 {
+		ws.Container.Analyze()
+	}
+	return swapped
 }

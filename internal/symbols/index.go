@@ -143,6 +143,7 @@ type ParamInfo struct {
 
 type Index struct {
 	grammars          phpparser.GrammarRange
+	grammarEpoch      uint64
 	attributedSymbols atomic.Bool
 	// generation counts changes to the index, so caches built from it can
 	// tell when they're out of date.
@@ -285,10 +286,13 @@ func (idx *Index) IndexIDEHelperFile(uri string, source string) {
 	}
 	idx.mu.Lock()
 	defer idx.mu.Unlock()
+	idx.indexIDEHelperParsedLocked(uri, source, file)
+}
 
+func (idx *Index) indexIDEHelperParsedLocked(uri, source string, file *parser.FileNode) {
 	// Remove any previously indexed symbols from this URI (for re-indexing)
 	idx.removeFileSymbols(uri)
-	idx.fileSource[uri] = indexedText{text: source, ideHelper: true, grammar: file.Grammar}
+	idx.fileSource[uri] = indexedText{text: source, ideHelper: true, grammar: file.Grammar, clean: file.Clean}
 	if _, ok := idx.fileSymbols[uri]; !ok {
 		idx.fileSymbols[uri] = nil
 		idx.files.add(uri)
@@ -357,6 +361,7 @@ type indexedText struct {
 	from      SymbolSource
 	ideHelper bool
 	grammar   token.Version
+	clean     bool
 }
 
 type diskSource struct {
@@ -364,6 +369,7 @@ type diskSource struct {
 	digest  uint64
 	words   wordFilter
 	grammar token.Version
+	clean   bool
 }
 
 func (d diskSource) sameText(other diskSource) bool {
@@ -371,11 +377,7 @@ func (d diskSource) sameText(other diskSource) bool {
 }
 
 func (idx *Index) IndexFileWithSource(uri string, source string, src SymbolSource) {
-	indexed := indexedText{text: source, from: src}
-	var disk diskSource
-	if src == SourceVendor {
-		disk = diskSource{size: len(source), digest: maphash.String(idx.textSeed, source)}
-	}
+	indexed, disk := idx.entryFor(source, src)
 	grammars, already := idx.indexedAlready(uri, indexed, disk)
 	if already {
 		return
@@ -385,18 +387,32 @@ func (idx *Index) IndexFileWithSource(uri string, source string, src SymbolSourc
 	if file == nil {
 		return
 	}
-	indexed.grammar, disk.grammar = file.Grammar, file.Grammar
-	if src == SourceVendor {
-		file.Detach()
-		disk.words = newWordFilter(source)
-	}
-	decls := fileDeclarations(uri, file)
+	decls := declarationsOf(uri, source, file, &indexed, &disk)
 	idx.mu.Lock()
 	defer idx.mu.Unlock()
 	idx.replaceFileLocked(uri, indexed, disk, decls)
 	if src != SourceVendor {
 		idx.parses.put(indexedParse{uri: uri, text: source, tree: tree, file: file})
 	}
+}
+
+func (idx *Index) entryFor(source string, src SymbolSource) (indexedText, diskSource) {
+	indexed := indexedText{text: source, from: src}
+	var disk diskSource
+	if src == SourceVendor {
+		disk = diskSource{size: len(source), digest: maphash.String(idx.textSeed, source)}
+	}
+	return indexed, disk
+}
+
+func declarationsOf(uri, source string, file *parser.FileNode, indexed *indexedText, disk *diskSource) []*Symbol {
+	indexed.grammar, disk.grammar = file.Grammar, file.Grammar
+	indexed.clean, disk.clean = file.Clean, file.Clean
+	if indexed.from == SourceVendor {
+		file.Detach()
+		disk.words = newWordFilter(source)
+	}
+	return fileDeclarations(uri, file)
 }
 
 func (idx *Index) replaceFileLocked(uri string, indexed indexedText, disk diskSource, decls []*Symbol) {

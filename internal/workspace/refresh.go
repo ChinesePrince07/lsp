@@ -23,16 +23,16 @@ type Refresh struct {
 }
 
 type Refreshed struct {
-	Files          []string
-	EditorOpened   []string
-	Failed         []string
-	Composer       bool
-	Config         *config.Config
-	Vendor         bool
-	VendorFiles    int
-	ProfileChanged bool
-	Profile        symbols.BuiltinProfile
-	ProfileSource  string
+	Files         []string
+	EditorOpened  []string
+	Failed        []string
+	Composer      bool
+	Config        *config.Config
+	Vendor        bool
+	VendorFiles   int
+	ProfileChange ProfileChange
+	Profile       symbols.BuiltinProfile
+	ProfileSource string
 }
 
 type ConfigError struct {
@@ -180,7 +180,7 @@ func (ws *Bootstrapped) refreshProfile(out *Refreshed) {
 	cfg := ws.Config()
 	timeout := time.Duration(cfg.PHPDetectTimeoutMs) * time.Millisecond
 	out.Profile, out.ProfileSource = ResolveBuiltinProfileWithConfig(ws.RootPath, cfg.PHPBinary, timeout, cfg, nil)
-	out.ProfileChanged = ws.SetProfile(out.Profile)
+	out.ProfileChange = ws.SetProfile(out.Profile)
 }
 
 func (r Refresh) editorOwns(path string) bool {

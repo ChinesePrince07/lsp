@@ -117,7 +117,7 @@ func TestRescopeErrorKeepsThePHPVersionOfTheSameSave(t *testing.T) {
 	if configErr := (*ConfigError)(nil); errors.As(err, &configErr) {
 		t.Errorf("a file the rescope can't read is no config error: %v", err)
 	}
-	if !out.ProfileChanged || ws.Profile().PHPVersion != "7.4" {
+	if out.ProfileChange == ProfileKept || ws.Profile().PHPVersion != "7.4" {
 		t.Errorf("the PHP version saved with the new excludePaths applies: %+v", ws.Profile())
 	}
 }

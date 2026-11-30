@@ -268,6 +268,7 @@ type FileNode struct {
 	Constants        []ConstantNode
 	Defines          []ConstantNode
 	Errors           []ParseError
+	Clean            bool
 }
 
 type DocParam struct {
