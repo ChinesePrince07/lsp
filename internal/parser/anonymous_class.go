@@ -39,6 +39,20 @@ func (f *FileNode) AnonymousClassAt(line, character int) *ClassNode {
 	return best
 }
 
+// AnonymousClassNameAt returns the full name of the anonymous class whose
+// `class` keyword is at the position, or "" when none is.
+func (f *FileNode) AnonymousClassNameAt(line, character int) string {
+	if f == nil {
+		return ""
+	}
+	for _, c := range f.AnonymousClasses {
+		if c.StartLine == line && c.StartCol == character {
+			return c.FullName
+		}
+	}
+	return ""
+}
+
 // parseAnonymousClasses reads each `new class (...) extends ... implements ...
 // { ... }` in the file, including those in function bodies and inside other
 // anonymous classes. Their FullName is unique to the file and line, so they can

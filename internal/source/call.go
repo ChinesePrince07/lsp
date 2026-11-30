@@ -82,18 +82,74 @@ func inAttribute(tokens []parser.Token, i int) bool {
 	return false
 }
 
-func CallAt(uri, source string, pos protocol.Position, grammars phpparser.GrammarRange) (callee *CursorContext, argument int, ok bool) {
+// Call is the call whose arguments a position is in. The name before its
+// parenthesis is either Callee, the cursor context there, or for
+// `new class(…)` the anonymous class AnonymousClass names.
+type Call struct {
+	Callee         *CursorContext
+	AnonymousClass string
+	Argument       int
+	Named          string
+}
+
+// CallAt finds the call pos is in the arguments of, and which argument that
+// is.
+func CallAt(uri, source string, pos protocol.Position, grammars phpparser.GrammarRange) (Call, bool) {
 	return NewDocument(uri, source, grammars).CallAt(pos)
 }
 
 // CallAt is the package's CallAt on an already parsed document.
-func (doc *Document) CallAt(pos protocol.Position) (callee *CursorContext, argument int, ok bool) {
-	calleePos, argument, ok := calleeAt(doc.Tokens(), pos)
+func (doc *Document) CallAt(pos protocol.Position) (Call, bool) {
+	tokens := doc.Tokens()
+	found, ok := callTokensAt(tokens, pos)
 	if !ok {
-		return nil, 0, false
+		return Call{}, false
 	}
-	callee = doc.At(calleePos)
-	return callee, argument, callee != nil
+	call := Call{Argument: found.argument, Named: namedArgument(tokens, found)}
+	tok := tokens[found.callee]
+	switch {
+	case tok.Kind == parser.TokenIdentifier, tok.Kind == parser.TokenStatic && constructs(tokens, found.callee):
+		call.Callee = doc.At(protocol.Position{Line: tok.Line, Character: tok.Column})
+		return call, call.Callee != nil
+	case tok.Kind == parser.TokenClass && constructs(tokens, found.callee):
+		call.AnonymousClass = doc.file.AnonymousClassNameAt(tok.Line, tok.Column)
+		return call, call.AnonymousClass != ""
+	}
+	return Call{}, false
+}
+
+func constructs(tokens []parser.Token, i int) bool {
+	prev := parser.PrevSignificant(tokens, i-1)
+	if prev >= 0 && tokens[prev].Kind == parser.TokenReadonly && tokens[i].Kind == parser.TokenClass {
+		prev = parser.PrevSignificant(tokens, prev-1)
+	}
+	return prev >= 0 && tokens[prev].Kind == parser.TokenNew
+}
+
+// namedArgument is the name of the argument the cursor is in when it is
+// written `name: …`, "" otherwise.
+func namedArgument(tokens []parser.Token, found callTokens) string {
+	start, depth := found.open, 0
+	for i := found.open + 1; i < found.cursor; i++ {
+		switch tokens[i].Kind {
+		case parser.TokenOpenParen, parser.TokenOpenBracket, parser.TokenOpenBrace:
+			depth++
+		case parser.TokenCloseParen, parser.TokenCloseBracket, parser.TokenCloseBrace:
+			depth--
+		case parser.TokenComma:
+			if depth == 0 {
+				start = i
+			}
+		}
+	}
+	name := parser.NextSignificant(tokens, start+1)
+	if name < 0 || name >= found.cursor || tokens[name].Kind != parser.TokenIdentifier {
+		return ""
+	}
+	if colon := parser.NextSignificant(tokens, name+1); colon < 0 || colon >= found.cursor || tokens[colon].Kind != parser.TokenColon {
+		return ""
+	}
+	return tokens[name].Value
 }
 
 // CalledVariableAt finds the call pos is in the arguments of when what is
@@ -102,33 +158,30 @@ func (doc *Document) CallAt(pos protocol.Position) (callee *CursorContext, argum
 // `Foo::$name(…)`) and `new $class(…)` don't count.
 func (doc *Document) CalledVariableAt(pos protocol.Position) (name string, at protocol.Position, argument int, ok bool) {
 	tokens := doc.Tokens()
-	callee, argument, ok := calleeTokenAt(tokens, pos)
-	if !ok || tokens[callee].Kind != parser.TokenVariable {
+	found, ok := callTokensAt(tokens, pos)
+	if !ok || tokens[found.callee].Kind != parser.TokenVariable {
 		return "", protocol.Position{}, 0, false
 	}
-	if prev := parser.PrevSignificant(tokens, callee-1); prev >= 0 {
+	if prev := parser.PrevSignificant(tokens, found.callee-1); prev >= 0 {
 		switch tokens[prev].Kind {
 		case parser.TokenArrow, parser.TokenDoubleColon, parser.TokenNew:
 			return "", protocol.Position{}, 0, false
 		}
 	}
-	tok := tokens[callee]
-	return tok.Value, protocol.Position{Line: tok.Line, Character: tok.Column}, argument, true
+	tok := tokens[found.callee]
+	return tok.Value, protocol.Position{Line: tok.Line, Character: tok.Column}, found.argument, true
 }
 
-func calleeAt(tokens []parser.Token, pos protocol.Position) (callee protocol.Position, argument int, ok bool) {
-	i, argument, ok := calleeTokenAt(tokens, pos)
-	if !ok || tokens[i].Kind != parser.TokenIdentifier {
-		return protocol.Position{}, 0, false
-	}
-	return protocol.Position{Line: tokens[i].Line, Character: tokens[i].Column}, argument, true
+// callTokens locates a call in a file's tokens: the token right before its
+// `(`, the `(` itself, the first token at or after the cursor, and which
+// argument the cursor is in.
+type callTokens struct {
+	callee, open, cursor, argument int
 }
 
-// calleeTokenAt returns the index of the token right before the `(` of the
-// call whose arguments pos is in, and which argument that is.
-func calleeTokenAt(tokens []parser.Token, pos protocol.Position) (callee int, argument int, ok bool) {
+func callTokensAt(tokens []parser.Token, pos protocol.Position) (callTokens, bool) {
 	cursor := sort.Search(len(tokens), func(i int) bool { return !tokenEndsBeforePos(tokens[i], pos) })
-	depth := 0
+	depth, argument := 0, 0
 	for k := cursor - 1; k >= 0; k-- {
 		switch tokens[k].Kind {
 		case parser.TokenCloseParen, parser.TokenCloseBracket, parser.TokenCloseBrace:
@@ -141,7 +194,7 @@ func calleeTokenAt(tokens []parser.Token, pos protocol.Position) (callee int, ar
 			argument = 0
 		case parser.TokenOpenBrace:
 			if depth == 0 {
-				return 0, 0, false
+				return callTokens{}, false
 			}
 			depth--
 		case parser.TokenOpenParen:
@@ -151,20 +204,20 @@ func calleeTokenAt(tokens []parser.Token, pos protocol.Position) (callee int, ar
 			}
 			name := parser.PrevSignificant(tokens, k-1)
 			if name < 0 {
-				return 0, 0, false
+				return callTokens{}, false
 			}
-			return name, argument, true
+			return callTokens{callee: name, open: k, cursor: cursor, argument: argument}, true
 		case parser.TokenComma:
 			if depth == 0 {
 				argument++
 			}
 		case parser.TokenSemicolon:
 			if depth == 0 {
-				return 0, 0, false
+				return callTokens{}, false
 			}
 		}
 	}
-	return 0, 0, false
+	return callTokens{}, false
 }
 
 func tokenEndsBeforePos(tok parser.Token, pos protocol.Position) bool {

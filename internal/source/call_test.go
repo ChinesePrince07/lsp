@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Tusk-PHP/lsp/internal/parser"
 	phpparser "github.com/Tusk-PHP/lsp/internal/php/parser"
 	"github.com/Tusk-PHP/lsp/internal/php/token"
 	"github.com/Tusk-PHP/lsp/internal/protocol"
@@ -69,18 +70,29 @@ func TestCallAtFindsTheCalleeAndArgumentFromTokens(t *testing.T) {
 		ok       bool
 		callee   string
 		argument int
+		named    string
 	}{
-		{"area(|", true, "area", 0},
-		{"area($a, 'x, y', |", true, "area", 2},
-		{"area(f(1, 2), |", true, "area", 1},
-		{"area([1, 2, |", true, "area", 0},
-		{"area(\n    $a,\n    |", true, "area", 1},
-		{"$r->area($a, /* , */ |", true, "area", 1},
-		{"area(1); |", false, "", 0},
-		{"function () { |", false, "", 0},
-		{"area(function () { $x = [1]; }, |", true, "area", 1},
-		{"$fn(|", false, "", 0},
-		{"|", false, "", 0},
+		{"area(|", true, "area", 0, ""},
+		{"area($a, 'x, y', |", true, "area", 2, ""},
+		{"area(f(1, 2), |", true, "area", 1, ""},
+		{"area([1, 2, |", true, "area", 0, ""},
+		{"area(\n    $a,\n    |", true, "area", 1, ""},
+		{"$r->area($a, /* , */ |", true, "area", 1, ""},
+		{"area(1); |", false, "", 0, ""},
+		{"function () { |", false, "", 0, ""},
+		{"area(function () { $x = [1]; }, |", true, "area", 1, ""},
+		{"$fn(|", false, "", 0, ""},
+		{"|", false, "", 0, ""},
+		{"area(height: |", true, "area", 0, "height"},
+		{"area(1, height: f(2), width: |", true, "area", 2, "width"},
+		{"area(height: [a: 1, |", true, "area", 0, "height"},
+		{"area(f(x: 1), |", true, "area", 1, ""},
+		{"area(height|", true, "area", 0, ""},
+		{"area(Room::|", true, "area", 0, ""},
+		{"area($a ? b : |", true, "area", 0, ""},
+		{"area(b ? c : |", true, "area", 0, ""},
+		{"new static(1, |", true, "static", 1, ""},
+		{"static(|", false, "", 0, ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.src, func(t *testing.T) {
@@ -88,15 +100,15 @@ func TestCallAtFindsTheCalleeAndArgumentFromTokens(t *testing.T) {
 			offset := strings.Index(src, "|")
 			src = src[:offset] + src[offset+1:]
 			pos := protocol.Position{Line: strings.Count(src[:offset], "\n"), Character: offset - strings.LastIndex(src[:offset], "\n") - 1}
-			callee, argument, ok := CallAt("file:///a.php", src, pos, phpparser.OnlyGrammar(token.Latest))
+			call, ok := CallAt("file:///a.php", src, pos, phpparser.OnlyGrammar(token.Latest))
 			if ok != tc.ok {
 				t.Fatalf("ok = %v, want %v", ok, tc.ok)
 			}
 			if !ok {
 				return
 			}
-			if callee.SymbolText != tc.callee || argument != tc.argument {
-				t.Errorf("callee %q, argument %d; want %q, %d", callee.SymbolText, argument, tc.callee, tc.argument)
+			if call.Callee.SymbolText != tc.callee || call.Argument != tc.argument || call.Named != tc.named {
+				t.Errorf("callee %q, argument %d, named %q; want %q, %d, %q", call.Callee.SymbolText, call.Argument, call.Named, tc.callee, tc.argument, tc.named)
 			}
 		})
 	}
@@ -183,12 +195,26 @@ func TestCalledVariableAtFindsOnlyAVariableBeingCalled(t *testing.T) {
 
 func TestCallAtFindsANamedCallee(t *testing.T) {
 	src := "<?php\narea(1, f(2), "
-	callee, argument, ok := CallAt("file:///t.php", src, protocol.Position{Line: 1, Character: len("area(1, f(2), ")}, phpparser.OnlyGrammar(token.Latest))
-	if !ok || callee == nil || argument != 2 {
-		t.Fatalf("got callee %v argument %d ok %v, want area's third argument", callee, argument, ok)
+	call, ok := CallAt("file:///t.php", src, protocol.Position{Line: 1, Character: len("area(1, f(2), ")}, phpparser.OnlyGrammar(token.Latest))
+	if !ok || call.Callee == nil || call.Argument != 2 {
+		t.Fatalf("got %+v ok %v, want area's third argument", call, ok)
 	}
-	if _, _, ok := CallAt("file:///t.php", "<?php\n$fn(1, ", protocol.Position{Line: 1, Character: len("$fn(1, ")}, phpparser.OnlyGrammar(token.Latest)); ok {
+	if _, ok := CallAt("file:///t.php", "<?php\n$fn(1, ", protocol.Position{Line: 1, Character: len("$fn(1, ")}, phpparser.OnlyGrammar(token.Latest)); ok {
 		t.Error("a variable being called has no named callee")
+	}
+	if _, ok := CallAt("file:///t.php", "(", protocol.Position{Line: 0, Character: 1}, phpparser.OnlyGrammar(token.Latest)); ok {
+		t.Error("a parenthesis with nothing before it is no call")
+	}
+}
+
+func TestCallAtFindsAnAnonymousClassBeingConstructed(t *testing.T) {
+	for _, src := range []string{"<?php\n$x = new class(1, ", "<?php\n$x = new readonly class(1, "} {
+		pos := protocol.Position{Line: 1, Character: len(src) - len("<?php\n")}
+		src += ") {};\n"
+		call, ok := CallAt("file:///t.php", src, pos, phpparser.OnlyGrammar(token.Latest))
+		if !ok || call.Callee != nil || !parser.IsAnonymousClass(call.AnonymousClass) || call.Argument != 1 {
+			t.Errorf("%q: got %+v ok %v, want the anonymous class's second argument", src, call, ok)
+		}
 	}
 }
 
