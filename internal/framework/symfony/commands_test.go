@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -396,5 +397,29 @@ class LegacyCommand {
 		if got := strings.Join(names, " "); got != tt.want {
 			t.Errorf("PHP %s: commands %q, want %q", tt.grammar, got, tt.want)
 		}
+	}
+}
+
+func TestAsCommandResolvesThroughItsNamespaceBlock(t *testing.T) {
+	src := `<?php
+namespace App\A {
+    use Symfony\Component\Console\Attribute\AsCommand;
+    #[AsCommand(name: 'app:a')]
+    class ACommand {}
+}
+namespace App\B {
+    #[AsCommand(name: 'app:b')]
+    class BCommand {}
+}
+`
+	var got []string
+	for _, e := range discoverCommandsInFile("file:///c.php", src, phpparser.OnlyGrammar(token.Latest)) {
+		got = append(got, e.Name)
+	}
+	if want := []string{"app:a"}; !slices.Equal(got, want) {
+		t.Errorf("commands = %v, want only the block that imports AsCommand", got)
+	}
+	if got := commandsIn("file:///c.php", nil); got != nil {
+		t.Errorf("commands of a file that didn't parse = %v, want none", got)
 	}
 }

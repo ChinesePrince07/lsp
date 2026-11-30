@@ -28,8 +28,13 @@ func ResolveImportedName(name, namespace string, uses []UseNode, kind string) st
 	return name
 }
 
-func (f *FileNode) ResolveClassName(name string) string {
-	return ResolveImportedName(name, f.Namespace, f.Uses, "class")
+// ResolveClassName resolves a class name written in the namespace block,
+// through the block's namespace and imports.
+func (ns *NamespaceNode) ResolveClassName(name string) string {
+	if ns == nil {
+		return ResolveImportedName(name, "", nil, "class")
+	}
+	return ResolveImportedName(name, ns.Name, ns.Uses, "class")
 }
 
 func namespaceRelative(name, namespace string) (string, bool) {

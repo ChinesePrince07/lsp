@@ -204,7 +204,13 @@ func discoverCommandsFromDir(dir string, byURI map[string][]CommandEntry, gramma
 }
 
 func discoverCommandsInFile(uri, source string, grammars phpparser.GrammarRange) []CommandEntry {
-	file := parser.ParseFileIn(source, grammars)
+	return commandsIn(uri, parser.ParseFileIn(source, grammars))
+}
+
+func commandsIn(uri string, file *parser.FileNode) []CommandEntry {
+	if file == nil {
+		return nil
+	}
 	var entries []CommandEntry
 	add := func(cls parser.ClassNode, name, description string, line, col, width int) {
 		entries = append(entries, CommandEntry{
@@ -219,7 +225,7 @@ func discoverCommandsInFile(uri, source string, grammars phpparser.GrammarRange)
 		})
 	}
 	for _, cls := range file.Classes {
-		if name, description, ok := asCommand(file, cls); ok {
+		if name, description, ok := asCommand(cls); ok {
 			add(cls, name, description, cls.StartLine, cls.StartCol, len(cls.Name))
 		}
 		if prop, ok := staticStringProperty(cls, "$defaultName"); ok {
@@ -234,9 +240,9 @@ func discoverCommandsInFile(uri, source string, grammars phpparser.GrammarRange)
 	return entries
 }
 
-func asCommand(file *parser.FileNode, cls parser.ClassNode) (name, description string, ok bool) {
+func asCommand(cls parser.ClassNode) (name, description string, ok bool) {
 	for _, attr := range cls.Attributes {
-		if !strings.EqualFold(file.ResolveClassName(attr.Name), asCommandFQN) {
+		if !strings.EqualFold(cls.Namespace.ResolveClassName(attr.Name), asCommandFQN) {
 			continue
 		}
 		value, _ := attr.Args.Get("name", 0)

@@ -19,12 +19,15 @@ use function Vendor\helper as Thingy;
 		"Thingy":   `App\Thingy`,
 		"":         "",
 	} {
-		if got := file.ResolveClassName(name); got != want {
+		if got := file.NamespaceAt(3, 0).ResolveClassName(name); got != want {
 			t.Errorf("%q: %q, want %q", name, got, want)
 		}
 	}
 	if got := ResolveImportedName("Thingy", "", file.Uses, "function"); got != `Vendor\helper` {
 		t.Errorf("function import: %q", got)
+	}
+	if got := (*NamespaceNode)(nil).ResolveClassName("Plain"); got != "Plain" {
+		t.Errorf("no namespace block: %q", got)
 	}
 	if got := ResolveImportedName("Plain", "", nil, "class"); got != "Plain" {
 		t.Errorf("global code: %q", got)

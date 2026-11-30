@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -294,5 +295,35 @@ class BlogController
 	want := []string{"blog_show /blog/{slug} 10:24-28", "blog_list /blog/list 14:15-19"}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("got\n%s", strings.Join(got, "\n"))
+	}
+}
+
+func TestRouteAttributesResolveThroughTheirNamespaceBlock(t *testing.T) {
+	src := `<?php
+namespace App\A {
+    use Symfony\Component\Routing\Attribute\Route;
+    class AController
+    {
+        #[Route('/a', name: 'a')]
+        public function a() {}
+    }
+}
+namespace App\B {
+    class BController
+    {
+        #[Route('/b', name: 'b')]
+        public function b() {}
+    }
+}
+`
+	var got []string
+	for _, r := range discoverRoutesInFile("file:///c.php", src, phpparser.OnlyGrammar(token.Latest)) {
+		got = append(got, r.Name)
+	}
+	if want := []string{"a"}; !slices.Equal(got, want) {
+		t.Errorf("routes = %v, want only the block that imports Route", got)
+	}
+	if got := routesIn("file:///c.php", src, nil, nil); got != nil {
+		t.Errorf("routes of a file that didn't parse = %v, want none", got)
 	}
 }

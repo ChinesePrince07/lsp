@@ -368,7 +368,14 @@ func RouteNameAtPosition(source string, pos textpos.Position) (string, textpos.R
 
 func discoverRoutesInFile(uri, source string, grammars phpparser.GrammarRange) []Route {
 	tree := parser.ParseTreeIn(source, grammars)
-	reader := routeReader{src: source, file: parser.FileNodeOf(source, tree), lines: ast.NewLines(source)}
+	return routesIn(uri, source, tree, parser.FileNodeOf(source, tree))
+}
+
+func routesIn(uri, source string, tree *ast.File, file *parser.FileNode) []Route {
+	if file == nil {
+		return nil
+	}
+	reader := routeReader{src: source, file: file, lines: ast.NewLines(source)}
 	var routes []Route
 	ast.Walk(tree, func(n ast.Node) bool {
 		class, ok := n.(*ast.ClassDecl)
@@ -422,9 +429,12 @@ func (r routeReader) attributes(groups []*ast.AttributeGroup) []routeAttribute {
 	var attrs []routeAttribute
 	for _, group := range groups {
 		for _, attr := range group.Attrs {
-			if attr.Name == nil || !slices.ContainsFunc(routeAttributeFQNs, func(fqn string) bool {
-				return strings.EqualFold(r.file.ResolveClassName(attr.Name.Bounds().Text(r.src)), fqn)
-			}) {
+			if attr.Name == nil {
+				continue
+			}
+			line, col := r.lines.Position(attr.Name.Bounds().Start)
+			name := r.file.NamespaceAt(line, col).ResolveClassName(attr.Name.Bounds().Text(r.src))
+			if !slices.ContainsFunc(routeAttributeFQNs, func(fqn string) bool { return strings.EqualFold(name, fqn) }) {
 				continue
 			}
 			route := routeAttribute{AttrRange: r.rangeOf(group.Span)}
