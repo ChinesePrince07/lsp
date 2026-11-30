@@ -12,6 +12,7 @@ import (
 // completes and resolves Symfony translation keys and console command names
 // on the Symfony fixture.
 func TestRuntimeWiresSymfonyTranslationsAndCommands(t *testing.T) {
+	requireSymfonyVendor(t)
 	svc := sharedSymfonySvc(t)
 	rt := svc.runtime()
 	if svc.Workspace.SymfonyCommands.Find("app:sync-products") == nil {
