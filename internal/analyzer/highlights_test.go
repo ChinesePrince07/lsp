@@ -162,3 +162,25 @@ func TestHighlightsNeedANameUnderTheCursor(t *testing.T) {
 		}
 	}
 }
+
+func BenchmarkClassHighlights(b *testing.B) {
+	var src strings.Builder
+	src.WriteString("<?php\nnamespace App\\Services;\n\nuse App\\Models\\User;\n\nclass Service\n{\n")
+	for i := range 500 {
+		fmt.Fprintf(&src, "    public function run%d(User $user): User\n    {\n        return new User();\n    }\n\n", i)
+	}
+	src.WriteString("}\n")
+	source := src.String()
+	a, _ := setupRenameAnalyzer(map[string]string{
+		"file:///app/Models/User.php":      "<?php\nnamespace App\\Models;\nclass User {}\n",
+		"file:///app/Services/Service.php": source,
+	})
+	pos := protocol.Position{Line: 3, Character: 18}
+	if got := len(a.GetDocumentHighlights("file:///app/Services/Service.php", source, pos)); got != 1+500*3 {
+		b.Fatalf("highlights = %d", got)
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		a.GetDocumentHighlights("file:///app/Services/Service.php", source, pos)
+	}
+}
