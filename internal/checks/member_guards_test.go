@@ -46,6 +46,9 @@ class Other {}
 		{"function name in upper case", "if (METHOD_EXISTS($v, 'toArray')) { $v->toArray(); }", nil},
 		{"function name in mixed case", "if (Property_Exists($v, 'extra')) { return $v->extra; }", nil},
 		{"a comment between the arguments", "if (method_exists($v, /* the hook */ 'toArray')) { $v->toArray(); }", nil},
+		{"a comment inside the guard's receiver", "if (method_exists($this->/* x */n, 'toArray')) { $this->n->toArray(); }", nil},
+		{"a comment inside the call's receiver", "if (method_exists($this->n, 'toArray')) { $this->/* x */n->toArray(); }", nil},
+		{"a line comment inside the receiver", "if (method_exists($this-> // x\nn, 'toArray')) { $this->n->toArray(); }", nil},
 
 		{"a function of that name in another namespace", "if (Lib\\method_exists($v, 'toArray')) { $v->toArray(); }", []string{"Unknown member 'toArray' on 'Note'"}},
 		{"a static method of that name", "if (Util::method_exists($v, 'toArray')) { $v->toArray(); }", []string{"Unknown member 'toArray' on 'Note'"}},

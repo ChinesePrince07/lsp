@@ -5,6 +5,8 @@ import (
 
 	"github.com/Tusk-PHP/lsp/internal/parser"
 	"github.com/Tusk-PHP/lsp/internal/php/ast"
+	"github.com/Tusk-PHP/lsp/internal/php/lexer"
+	"github.com/Tusk-PHP/lsp/internal/php/token"
 )
 
 // memberGuardFuncs are the calls code makes to ask whether an object has a
@@ -26,7 +28,7 @@ type memberGuard struct {
 // lines; the zero-width {-1, -1} is code outside any function.
 type funcScope struct{ start, end int }
 
-// memberGuards holds the guards in a file, read from its tokens, so a call
+// memberGuards holds the guards in a file, read from its syntax tree, so a call
 // written over several lines counts; a guard only answers for accesses after it.
 //
 // A guard counts for accesses of the same member on the same receiver
@@ -155,6 +157,9 @@ func plainMemberName(lit string) (string, bool) {
 // same form: no blanks, `?->` as `->`, `X::class` as `X`, and `static` (the
 // class of `$this`) as `$this`.
 func normalizeGuardReceiver(expr string) string {
+	if strings.Contains(expr, "/*") || strings.Contains(expr, "//") || strings.Contains(expr, "#") {
+		expr = withoutComments(expr)
+	}
 	if strings.ContainsAny(expr, " \t\r\n") {
 		expr = strings.Map(func(r rune) rune {
 			if r == ' ' || r == '\t' || r == '\r' || r == '\n' {
@@ -240,4 +245,15 @@ func functionScopes(file *parser.FileNode) []funcScope {
 		scopes = append(scopes, funcScope{fn.StartLine, fn.EndLine})
 	}
 	return scopes
+}
+
+func withoutComments(expr string) string {
+	var b strings.Builder
+	b.Grow(len(expr))
+	for _, tok := range lexer.LexCode(expr, token.Latest) {
+		if tok.Kind != token.Comment && tok.Kind != token.DocComment {
+			b.WriteString(tok.Text(expr))
+		}
+	}
+	return b.String()
 }
