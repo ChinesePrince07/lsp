@@ -344,6 +344,8 @@ class Author extends Model
     public function tags() { return $this->hasMany("\\App\\Models\\Tag"); }
     public function guessed() { return $this->belongsTo('App\Models\\' . $name); }
     public function dynamic(): HasMany { return $this->hasMany($class); }
+    public function byClassVariable(): HasMany { return $this->hasMany($model::class); }
+    public function touched() { $this->touch(); return $this->hasMany(Post::class); }
     public function abstractRelation(): HasMany;
     /** @return string */
     public function getFullNameAttribute() { return ''; }
@@ -363,14 +365,16 @@ class Author extends Model
 	model := idx.Lookup(`App\Models\Author`)
 	analyzeModelSource(idx, model, newModelSource(src, phpparser.OnlyGrammar(token.Latest)))
 	for prop, want := range map[string]string{
-		"$posts":     `Illuminate\Database\Eloquent\Collection`,
-		"$comments":  `Illuminate\Database\Eloquent\Collection`,
-		"$team":      `?App\Models\Team`,
-		"$editor":    `?App\Models\User`,
-		"$tags":      `Illuminate\Database\Eloquent\Collection`,
-		"$dynamic":   "mixed",
-		"$full_name": "string",
-		"$title":     "mixed",
+		"$posts":           `Illuminate\Database\Eloquent\Collection`,
+		"$comments":        `Illuminate\Database\Eloquent\Collection`,
+		"$team":            `?App\Models\Team`,
+		"$editor":          `?App\Models\User`,
+		"$tags":            `Illuminate\Database\Eloquent\Collection`,
+		"$dynamic":         "mixed",
+		"$byClassVariable": "mixed",
+		"$touched":         `Illuminate\Database\Eloquent\Collection`,
+		"$full_name":       "string",
+		"$title":           "mixed",
 	} {
 		if sym := idx.Lookup(`App\Models\Author::` + prop); sym == nil || sym.Type != want {
 			t.Errorf("%s: %+v, want %s", prop, sym, want)
@@ -385,7 +389,7 @@ class Author extends Model
 	for _, r := range extractEloquentRelations(model, phpparser.OnlyGrammar(token.Latest)) {
 		rels = append(rels, r.MethodName+" "+r.RelationType+" "+r.TargetModel)
 	}
-	if want := []string{`posts HasMany App\Models\Post`, `team BelongsTo App\Models\Team`, `comments HasMany App\Models\Comment`, `editor BelongsTo App\Models\User`, `tags HasMany App\Models\Tag`}; strings.Join(rels, "\n") != strings.Join(want, "\n") {
+	if want := []string{`posts HasMany App\Models\Post`, `team BelongsTo App\Models\Team`, `comments HasMany App\Models\Comment`, `editor BelongsTo App\Models\User`, `tags HasMany App\Models\Tag`, `touched HasMany App\Models\Post`}; strings.Join(rels, "\n") != strings.Join(want, "\n") {
 		t.Errorf("relations: %q", rels)
 	}
 	analyzeModelSource(idx, &symbols.Symbol{FQN: `App\Models\Missing`}, newModelSource(src, phpparser.OnlyGrammar(token.Latest)))
