@@ -653,7 +653,15 @@ func (c configCalls) isParameterBag(owner ast.Expr, bags map[string]bool) bool {
 		return bags[c.text(owner)]
 	case *ast.MethodCall:
 		name, ok := owner.Name.(*ast.IdentifierExpr)
-		return ok && strings.EqualFold(c.text(name), "parameters")
+		if !ok {
+			return false
+		}
+		switch strings.ToLower(c.text(name)) {
+		case "parameters":
+			return true
+		case "set":
+			return c.isParameterBag(owner.Object, bags)
+		}
 	}
 	return false
 }

@@ -372,6 +372,9 @@ return static function ($c) {
     $p = $c->parameters();
     $p->set('app.locale', 'en');
     $p->alias('app.alias', 'app.locale');
+    $c->parameters()->set('app.one', 'a')->set('app.two', 'b');
+    $p->set('app.three', 'c')->set('app.four', 'd');
+    $s->set('app.first', Mailer::class)->set('app.second', Mailer::class);
 };
 `)
 	if b := ca.bindings["app.mailer"]; b == nil || b.Concrete != `App\Mailer` || b.Definition.Start.Line != 4 {
@@ -386,7 +389,12 @@ return static function ($c) {
 	if ca.bindings["broken"] != nil {
 		t.Error("an alias with no readable target is skipped")
 	}
-	if len(ca.bindings) != 3 {
-		t.Errorf("only plain-string services are registered, never parameters: %+v", ca.bindings)
+	for _, id := range []string{"app.first", "app.second"} {
+		if b := ca.bindings[id]; b == nil || b.Concrete != `App\Mailer` {
+			t.Errorf("%s, set in a chain of services: %+v", id, b)
+		}
+	}
+	if len(ca.bindings) != 5 {
+		t.Errorf("only plain-string services are registered, never parameters, chained or not: %+v", ca.bindings)
 	}
 }
