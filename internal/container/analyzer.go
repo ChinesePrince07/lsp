@@ -611,7 +611,7 @@ func yamlMappingValue(trimmed string) string {
 
 func yamlServiceReference(value string) (string, bool) {
 	target, ok := strings.CutPrefix(value, "@")
-	if !ok || target == "" || strings.HasPrefix(target, "@") {
+	if !ok || target == "" || strings.HasPrefix(target, "@") || strings.HasPrefix(target, "?") {
 		return "", false
 	}
 	return target, true
@@ -619,11 +619,10 @@ func yamlServiceReference(value string) (string, bool) {
 
 func normalizeYAMLScalar(s string) string {
 	s = strings.TrimSpace(s)
-	s = strings.Trim(s, "'\"")
 	if idx := strings.Index(s, " #"); idx >= 0 {
 		s = strings.TrimSpace(s[:idx])
 	}
-	return s
+	return strings.Trim(s, "'\"")
 }
 
 func shouldTrackSymfonyServiceID(serviceID string) bool {
