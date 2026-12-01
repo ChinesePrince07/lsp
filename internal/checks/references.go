@@ -126,8 +126,6 @@ func markPresence(present map[ast.Expr]bool, e ast.Expr) {
 		switch n := e.(type) {
 		case *ast.PropertyFetch:
 			e = n.Object
-		case *ast.MethodCall:
-			e = n.Object
 		case *ast.ArrayDimFetch:
 			e = n.Array
 		default:

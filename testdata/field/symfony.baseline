@@ -345,6 +345,7 @@ src/Symfony/Component/HttpKernel/DataCollector/DumpDataCollector.php	unknown-mem
 src/Symfony/Component/HttpKernel/DataCollector/DumpDataCollector.php	unknown-member	Unknown member 'style' on 'DumpDataCollector'
 src/Symfony/Component/HttpKernel/Event/ViewEvent.php	unknown-member	Unknown member 'controllerEvent' on 'ViewEvent'
 src/Symfony/Component/HttpKernel/Event/ViewEvent.php	unknown-member	Unknown member 'controllerEvent' on 'ViewEvent'
+src/Symfony/Component/HttpKernel/EventListener/ControllerAttributesListener.php	unknown-member	Unknown member 'controllerMetadata' on 'KernelEvent'
 src/Symfony/Component/HttpKernel/HttpKernel.php	unknown-member	Unknown member 'getController' on 'RequestEvent'
 src/Symfony/Component/HttpKernel/HttpKernel.php	unknown-member	Unknown member 'getControllerReflector' on 'RequestEvent'
 src/Symfony/Component/JsonPath/Test/JsonPathAssertionsTrait.php	unknown-class	Unknown class 'Assert'

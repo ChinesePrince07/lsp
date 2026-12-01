@@ -157,6 +157,8 @@ class C {
         $this->post -> spaced();
         $a = $this->post->missingOffset['k'] ?? null;
         $b = $this->post->missingOwner->deeper ?? null;
+        $c = $this->post->beforeCall->publish() ?? 1;
+        if (isset($this->post->beforeIssetCall->m()->x)) {}
     }
 }
 `
@@ -166,6 +168,8 @@ class C {
 		"Unknown member 'unguarded' on 'Post'",
 		"Unknown member 'interpolated' on 'Post'",
 		"Unknown member 'spaced' on 'Post'",
+		"Unknown member 'beforeCall' on 'Post'",
+		"Unknown member 'beforeIssetCall' on 'Post'",
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v, want %v", got, want)
