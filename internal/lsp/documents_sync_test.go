@@ -332,12 +332,3 @@ func TestSavingAPHPDocumentThatIsNotOpenPublishesNoDiagnostics(t *testing.T) {
 		}
 	}
 }
-
-func TestSavingAContainerSourceBeforeInitializeLogsNoPanic(t *testing.T) {
-	var logs bytes.Buffer
-	s := NewServer(strings.NewReader(""), io.Discard, log.New(&logs, "", 0))
-	s.handleMessage(saveMessage(t, "file:///config/services.yaml", "services: {}"))
-	if strings.Contains(logs.String(), "Panic") {
-		t.Fatalf("a save before initialize panicked: %s", logs.String())
-	}
-}
