@@ -568,9 +568,7 @@ func (idx *Index) indexNamesLocked(sym *Symbol, pending pendingRemovals) {
 		idx.namespaceIndex[ns] = append(idx.namespaceIndex[ns], sym.FQN)
 	}
 	if key := FoldName(sym.FQN); !pending.byFold.take(key, sym.FQN) {
-		if sym.Name != "" {
-			idx.sortedFQNs.add(sym.FQN)
-		}
+		idx.sortedFQNs.add(sym.FQN)
 		idx.foldIndex[key] = append(idx.foldIndex[key], sym.FQN)
 	}
 }
