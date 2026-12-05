@@ -195,3 +195,36 @@ class Extra {
 		t.Errorf("a call still reaches the mixin's method: got %+v on %s", m, owner.FQN)
 	}
 }
+
+func TestAFetchReachesAMethodOnlyByItsExactName(t *testing.T) {
+	idx := symbols.NewIndex()
+	idx.IndexFile("file:///room.php", `<?php
+namespace App;
+class Extra { public $AREA; }
+/** @mixin Extra */
+class Room {
+    public function area() {}
+    public function posts() {}
+}
+`)
+	r := NewResolver(idx)
+	room := ResolvedType{FQN: `App\Room`}
+	for _, c := range []struct {
+		name   string
+		access MemberAccess
+		want   string
+	}{
+		{"posts", PropertyAccess, `App\Room::posts`},
+		{"POSTS", PropertyAccess, ""},
+		{"AREA", PropertyAccess, `App\Extra::$AREA`},
+		{"AREA", CallAccess, `App\Room::area`},
+	} {
+		got := ""
+		if m := r.AccessedMemberOn(room, c.name, c.access); m != nil {
+			got = m.FQN
+		}
+		if got != c.want {
+			t.Errorf("AccessedMemberOn(Room, %s, %v) = %q, want %q", c.name, c.access, got, c.want)
+		}
+	}
+}

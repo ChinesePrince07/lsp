@@ -582,11 +582,11 @@ func (a *Analyzer) FindTypeDefinition(uri, source string, pos protocol.Position)
 	}
 
 	if ctx.AccessKind != sourcectx.AccessNone {
-		classFQN := r.AccessOwnerType(ctx.JoinedLine, ctx.JoinedWordStart, source, pos, file).BaseFQN()
-		if classFQN == "" {
+		owner := r.AccessOwnerType(ctx.JoinedLine, ctx.JoinedWordStart, source, pos, file)
+		if owner.BaseFQN() == "" {
 			return nil
 		}
-		if member := r.FindMemberAnywhere(classFQN, word); member != nil {
+		if member := r.AccessedMemberOn(owner, word, ctx.MemberAccess()); member != nil {
 			return a.locationsForMemberType(r, member, file)
 		}
 		return nil

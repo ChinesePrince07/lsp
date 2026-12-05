@@ -146,3 +146,60 @@ function use_room(Room $room) {
 		t.Errorf("the constant's declaration and uses in its own case are highlighted: lines %v, want %v", got, want)
 	}
 }
+
+const roomFetchSource = `<?php
+namespace App;
+class Box {}
+class Room {
+    public $area;
+    public function area(): Box { return new Box(); }
+}
+function f(Room $room) {
+    $room->area();
+    echo $room->AREA;
+    echo $room->Area;
+    echo $room->area;
+}
+`
+
+func TestAPropertyFetchInAnotherCaseNamesNoMethod(t *testing.T) {
+	const uri = "file:///app/Room.php"
+	a, read := setupRenameAnalyzer(map[string]string{uri: roomFetchSource})
+	for _, line := range []string{"$room->AREA", "$room->Area"} {
+		pos := charPosOf(t, roomFetchSource, line[7:], line)
+		if loc := a.FindDefinition(uri, roomFetchSource, pos); loc != nil {
+			t.Errorf("definition of %s opens nothing, got %+v", line, loc)
+		}
+		if locs := a.FindTypeDefinition(uri, roomFetchSource, pos); len(locs) != 0 {
+			t.Errorf("type definition of %s opens nothing, got %+v", line, locs)
+		}
+	}
+	if loc := a.FindDefinition(uri, roomFetchSource, charPosOf(t, roomFetchSource, "area", "echo $room->area")); loc == nil || loc.Range.Start.Line != 4 {
+		t.Errorf("definition of $room->area opens the property, got %+v", loc)
+	}
+
+	call := charPosOf(t, roomFetchSource, "area", "$room->area()")
+	if got, want := highlightLines(a, uri, roomFetchSource, call), []int{5, 8}; !slices.Equal(got, want) {
+		t.Errorf("highlights of area(): lines %v, want %v", got, want)
+	}
+	var refs []int
+	for _, loc := range a.FindReferences(uri, roomFetchSource, call) {
+		refs = append(refs, loc.Range.Start.Line)
+	}
+	slices.Sort(refs)
+	if want := []int{5, 8}; !slices.Equal(refs, want) {
+		t.Errorf("references of area(): lines %v, want %v", refs, want)
+	}
+	edit := a.Rename(uri, roomFetchSource, call, "size", read)
+	if edit == nil {
+		t.Fatal("area() can be renamed")
+	}
+	var renamed []int
+	for _, e := range edit.Changes[uri] {
+		renamed = append(renamed, e.Range.Start.Line)
+	}
+	slices.Sort(renamed)
+	if want := []int{5, 8}; !slices.Equal(renamed, want) {
+		t.Errorf("renaming area() edits lines %v, want %v", renamed, want)
+	}
+}

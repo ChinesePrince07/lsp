@@ -266,7 +266,7 @@ func FindEnclosingMethod(file *parser.FileNode, pos textpos.Position) *parser.Me
 func (r *Resolver) FindMember(classFQN, memberName string) *symbols.Symbol {
 	named := r.Index.ClassMembersNamed(classFQN, memberName)
 	for _, m := range named {
-		if m.Name == memberName || m.Name == "$"+memberName {
+		if namedExactly(m, memberName) {
 			return m
 		}
 	}
@@ -308,9 +308,20 @@ func (a MemberAccess) reachesMagic() bool {
 	return a != ConstantAccess
 }
 
+func (a MemberAccess) answeredBy(m *symbols.Symbol, name string) bool {
+	return a == CallAccess || m.Kind != symbols.KindMethod || namedExactly(m, name)
+}
+
+func namedExactly(m *symbols.Symbol, name string) bool {
+	return m.Name == name || m.Name == "$"+name
+}
+
 func (r *Resolver) FindAccessedMember(classFQN, memberName string, access MemberAccess) *symbols.Symbol {
 	var fallback *symbols.Symbol
 	for _, m := range r.Index.ClassMembersNamed(classFQN, memberName) {
+		if !access.answeredBy(m, memberName) {
+			continue
+		}
 		if access.names(m) {
 			return m
 		}

@@ -147,7 +147,7 @@ func (p *Provider) GetHover(uri, source string, pos protocol.Position) *protocol
 		// For Laravel facades, also look up the member on the concrete class
 		if sym == nil && p.container != nil && p.framework == "laravel" {
 			if concrete := p.container.ResolveFacade(classFQN); concrete != "" {
-				sym = r.FindMember(concrete, word)
+				sym = r.FindAccessedMember(concrete, word, ctx.MemberAccess())
 			}
 		}
 		if sym != nil {

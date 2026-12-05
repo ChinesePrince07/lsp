@@ -88,45 +88,22 @@ func (r *Resolver) LookupMember(rt ResolvedType, name string, access MemberAcces
 	return nil, ResolvedType{}
 }
 
-// FindMemberAnywhere is FindMember for readers that only have a class name,
-// such as hover and go to definition: when the class doesn't declare the
-// member, it's looked up on the @mixin types and on what the class forwards
-// calls to, so `$query->orderBy()` on an Eloquent builder and
-// `Category::find()` both reach their method.
-func (r *Resolver) FindMemberAnywhere(classFQN, name string) *symbols.Symbol {
-	return r.FindMemberAnywhereOn(ResolvedType{FQN: classFQN}, name)
-}
-
 // AccessedMemberOn finds the member an access names on its receiver: the
 // method for a call, the constant or enum case for X::NAME and the property
 // otherwise, then for a call or a property the same name through the class's
 // mixins and forwards, with the receiver's type arguments.
 func (r *Resolver) AccessedMemberOn(owner ResolvedType, name string, access MemberAccess) *symbols.Symbol {
-	if m := r.FindAccessedMember(owner.BaseFQN(), name, access); m != nil || !access.reachesMagic() {
+	if m := r.FindAccessedMember(owner.BaseFQN(), name, access); m != nil || !access.reachesMagic() || owner.FQN == "" {
 		return m
 	}
-	if m := r.FindMemberAnywhere(owner.BaseFQN(), name); m != nil {
-		return m
+	for _, rt := range [...]ResolvedType{{FQN: owner.BaseFQN()}, owner} {
+		for _, via := range [...]MemberAccess{CallAccess, PropertyAccess} {
+			if m, _ := r.LookupMember(rt, name, via); m != nil && access.answeredBy(m, name) {
+				return m
+			}
+		}
 	}
-	return r.FindMemberAnywhereOn(owner, name)
-}
-
-// FindMemberAnywhereOn is FindMemberAnywhere on a type with its type
-// arguments, so a scope called on Builder<Category> finds Category's.
-func (r *Resolver) FindMemberAnywhereOn(rt ResolvedType, name string) *symbols.Symbol {
-	if m := r.FindMember(rt.BaseFQN(), name); m != nil {
-		// A #[Scope] method is reached through the builder, but it's the
-		// same method: show it either way.
-		return m
-	}
-	if r.Index == nil || rt.FQN == "" {
-		return nil
-	}
-	if m, _ := r.LookupMember(rt, name, CallAccess); m != nil {
-		return m
-	}
-	m, _ := r.LookupMember(rt, name, PropertyAccess)
-	return m
+	return nil
 }
 
 // Local scopes: a query builder with a scope convention (see
