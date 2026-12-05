@@ -63,6 +63,8 @@ Create `.tusk-php.json` in your project root for settings everyone who opens the
 }
 ```
 
+A key in `.tusk-php.json` that the server doesn't know, at any depth, is ignored and reported by name, so a typo or a removed setting doesn't go unnoticed. The editor shows `Tusk PHP skipped part of its configuration: unknown setting "inlayHints.paramNames" is ignored`, and `tusk-php check` prints `skipped part of the configuration: unknown setting "inlayHints.paramNames" is ignored` on stderr. Key names match regardless of case. Rule names under `diagnosticRules` are checked as described below, and the options a client sends in `initializationOptions` aren't checked.
+
 All diagnostic rules are enabled by default. Set a rule to `false` (or `"off"`) to disable it, or to `"error"`, `"warning"`, `"info"` or `"hint"` to change its severity. A rule name or severity that doesn't exist is an error: the editor shows it, and `tusk-php check` stops with it. Every rule, and how to turn off PHPStan and Pint, is in [Diagnostics](diagnostics.md). Framework is auto-detected from `artisan` (Laravel), `bin/console` (Symfony), `bin/magento` (Magento 2), or `composer.json`.
 
 ### PHPStan and Pint runs
