@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Tusk-PHP/lsp/internal/symbols"
+	"github.com/Tusk-PHP/lsp/internal/textpos"
 )
 
 const workerLifetime = 2 * time.Second
@@ -283,5 +284,20 @@ func TestToolsAreFoundInVendorBinThenOnThePath(t *testing.T) {
 	}
 	if tool := newExternalTool("Psalm", "psalm", "psalmTimeoutMs", root, "", nil, time.Second, logger); tool.available() {
 		t.Errorf("a tool found nowhere is unavailable, got %+v", tool)
+	}
+}
+
+func TestAPHPStanFindingInAFileWithLoneCRsIsPlacedOnItsLine(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "Order.php")
+	if err := os.WriteFile(file, []byte("<?php\r    strlen(1);\r"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	phpstan := writeScript(t, dir, "phpstan", "cat <<'JSON'\n"+phpstanFinding(file, "Function strlen not found")+"\nJSON\n")
+	p, _ := toolsProvider(t, phpstan, "")
+	p.RunTools(symbols.PathToURI(file), file)
+	stan := filterBySource(p.Analyze(symbols.PathToURI(file), "<?php\n    strlen(1);\n"), "phpstan")
+	if len(stan) != 1 || stan[0].Range.Start != (textpos.Position{Line: 1, Character: 4}) || stan[0].Range.End != (textpos.Position{Line: 1, Character: 10}) {
+		t.Fatalf("the finding covers strlen on the file's second line: %+v", stan)
 	}
 }

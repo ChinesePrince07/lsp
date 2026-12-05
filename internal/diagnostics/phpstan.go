@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"log"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -73,8 +72,8 @@ func (r *phpstanRunner) analyze(ctx context.Context, filePath string) []Diagnost
 	}
 
 	var lines []string
-	if src, err := os.ReadFile(filePath); err == nil {
-		lines = strings.Split(string(src), "\n")
+	if src, err := textpos.ReadText(filePath); err == nil {
+		lines = strings.Split(src, "\n")
 	}
 
 	return r.parseOutput(output, lines)
