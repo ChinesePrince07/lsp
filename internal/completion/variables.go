@@ -77,7 +77,7 @@ func (p *Provider) completeVariables(r *resolve.Resolver, typed string, lines []
 			add("$this", "Current object instance", rankMember, 0)
 		}
 	}
-	for _, g := range scope.AutoGlobals() {
+	for g := range scope.AutoGlobals() {
 		add(g, "superglobal", rankLanguage, 0)
 	}
 	return items
