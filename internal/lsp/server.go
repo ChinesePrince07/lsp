@@ -63,8 +63,8 @@ type Server struct {
 	blade bladeViews
 	// writeMu keeps frames whole on the output stream (see writeMessage).
 	writeMu sync.Mutex
-	// publishMu orders diagnostics publishes (see publishDiagnostics).
-	publishMu sync.Mutex
+	// publishes orders diagnostics publishes (see publishDiagnostics).
+	publishes diagnosticsPublishes
 	// docIndex orders background indexing of open documents.
 	docIndex docIndexQueue
 	// diagSlots bounds how many background diagnostics passes run at once

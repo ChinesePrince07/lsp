@@ -3,6 +3,7 @@ package lsp
 import (
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/Tusk-PHP/lsp/internal/document"
 	"github.com/Tusk-PHP/lsp/internal/protocol"
@@ -129,21 +130,57 @@ func (s *Server) docIndexIdle(uri string) bool {
 	return !q.running[uri]
 }
 
+// diagnosticsPublishes orders diagnostics publishes by when their pass
+// started. Passes of one version of a document can still differ, as the
+// index they read fills in (the unknown-* rules wait for the index to be
+// ready) or a save adds its findings, so a pass that started earlier must
+// not replace what a later one already sent.
+type diagnosticsPublishes struct {
+	mu      sync.Mutex
+	started atomic.Uint64
+	sent    map[string]uint64 // URI → the pass whose diagnostics the client has
+}
+
+func (p *diagnosticsPublishes) start() uint64 {
+	return p.started.Add(1)
+}
+
+// claimLocked records pass as the one sent for uri, unless a later pass was
+// sent already.
+func (p *diagnosticsPublishes) claimLocked(uri string, pass uint64) bool {
+	if p.sent[uri] > pass {
+		return false
+	}
+	if p.sent == nil {
+		p.sent = make(map[string]uint64)
+	}
+	p.sent[uri] = pass
+	return true
+}
+
+func (p *diagnosticsPublishes) forget(uri string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	delete(p.sent, uri)
+}
+
 // publishDiagnostics analyzes a snapshot of a document and sends its
 // diagnostics, unless the document has changed or closed since the snapshot
-// was taken. Analysis can run in the background (after indexing settles,
-// after PHPStan and Pint on save), and the message loop publishes for every
-// edit; publishMu makes the check and the send one step, so an older
-// version's diagnostics never arrive after a newer version's.
+// was taken, or a pass that started later has published already. Analysis
+// can run in the background (after indexing settles, after PHPStan and Pint
+// on save), and the message loop publishes for every edit; publishes.mu makes
+// the checks and the send one step, so neither an older version's
+// diagnostics nor an older pass's arrive after a newer one's.
 func (s *Server) publishDiagnostics(doc document.Snapshot) {
+	pass := s.publishes.start()
 	diagnostics := []protocol.Diagnostic{}
 	if s.config().DiagnosticsEnabled {
 		diagnostics = session.LSPDiagnostics(s.analysis.Analyze(doc.URI, doc.Text))
 	}
 	diagnostics = s.positionsOf(doc.URI, doc.Text).diagnosticsOut(doc.URI, diagnostics)
-	s.publishMu.Lock()
-	defer s.publishMu.Unlock()
-	if !s.docs.Current(doc) {
+	s.publishes.mu.Lock()
+	defer s.publishes.mu.Unlock()
+	if !s.docs.Current(doc) || !s.publishes.claimLocked(doc.URI, pass) {
 		return
 	}
 	s.sendNotification("textDocument/publishDiagnostics", map[string]interface{}{"uri": doc.URI, "diagnostics": diagnostics})

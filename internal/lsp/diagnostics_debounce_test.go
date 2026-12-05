@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -332,5 +333,53 @@ func TestDiagnosticsSkipASnapshotReplacedWhileWaitingForASlot(t *testing.T) {
 	}
 	if got := slow.analyzed(); len(got) != 2 || got[1] != edited {
 		t.Fatalf("analyzed %q, want the busy document then the edited text", got)
+	}
+}
+
+// firstPassBlocksAnalysis is a session whose first pass blocks until release
+// is closed and then finds nothing, as a pass that read the index before it
+// was ready does; every later pass is the session's own.
+type firstPassBlocksAnalysis struct {
+	*session.Session
+	release chan struct{}
+	started chan struct{}
+	passes  atomic.Int32
+}
+
+func (a *firstPassBlocksAnalysis) Analyze(uri, source string) []diagnostics.Diagnostic {
+	if a.passes.Add(1) == 1 {
+		close(a.started)
+		<-a.release
+		return nil
+	}
+	return a.Session.Analyze(uri, source)
+}
+
+// A pass that started before another one of the same version, such as the
+// didOpen pass that read the index while it was still filling, never
+// replaces the diagnostics the later pass, here the republish once the index
+// is ready, has published.
+func TestAnEarlierPassOfTheSameVersionNeverReplacesALaterOne(t *testing.T) {
+	out := &lockedBuffer{}
+	s := newServerWithWorkspace(t, out)
+	first := &firstPassBlocksAnalysis{Session: session.New(s.workspace, session.Options{}), release: make(chan struct{}), started: make(chan struct{})}
+	s.analysis = first
+	doc := s.openDocument("file:///a.php", 1, "<?php\nfunction broken($name {\n    return $name;\n}\n")
+
+	earlier := make(chan struct{})
+	go func() {
+		s.publishDiagnostics(doc)
+		close(earlier)
+	}()
+	<-first.started
+	s.publishDiagnostics(doc)
+	close(first.release)
+	<-earlier
+
+	if n := strings.Count(out.String(), "publishDiagnostics"); n != 1 {
+		t.Fatalf("published %d times, want once, for the later pass:\n%s", n, out.String())
+	}
+	if !strings.Contains(out.String(), "syntax-error") {
+		t.Fatalf("the published diagnostics aren't the later pass's:\n%s", out.String())
 	}
 }
