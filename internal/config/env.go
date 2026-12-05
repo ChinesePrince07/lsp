@@ -17,7 +17,8 @@ type DatabaseConfig struct {
 }
 
 // ParseEnvFile reads a .env file and returns key-value pairs.
-// Supports simple KEY=VALUE, quoted values, and comments.
+// Supports KEY=VALUE with an optional export prefix, quoted values, and
+// comments on their own line or after a value.
 func ParseEnvFile(path string) (map[string]string, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -33,22 +34,41 @@ func parseEnvString(content string) map[string]string {
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
-		idx := strings.IndexByte(line, '=')
-		if idx < 0 {
+		if rest, ok := strings.CutPrefix(line, "export"); ok && rest != "" && (rest[0] == ' ' || rest[0] == '\t') {
+			line = strings.TrimSpace(rest)
+		}
+		key, value, ok := strings.Cut(line, "=")
+		if !ok {
 			continue
 		}
-		key := strings.TrimSpace(line[:idx])
-		value := strings.TrimSpace(line[idx+1:])
-		// Strip surrounding quotes
-		if len(value) >= 2 {
-			if (value[0] == '"' && value[len(value)-1] == '"') ||
-				(value[0] == '\'' && value[len(value)-1] == '\'') {
-				value = value[1 : len(value)-1]
-			}
-		}
-		env[key] = value
+		env[strings.TrimSpace(key)] = envValue(strings.TrimSpace(value))
 	}
 	return env
+}
+
+func envValue(value string) string {
+	if value == "" {
+		return value
+	}
+	if quote := value[0]; quote == '"' || quote == '\'' {
+		for i := 1; i < len(value); i++ {
+			switch value[i] {
+			case '\\':
+				if quote == '"' {
+					i++
+				}
+			case quote:
+				return value[1:i]
+			}
+		}
+		return value
+	}
+	for i := 1; i < len(value); i++ {
+		if value[i] == '#' && (value[i-1] == ' ' || value[i-1] == '\t') {
+			return strings.TrimSpace(value[:i])
+		}
+	}
+	return value
 }
 
 // ParseLaravelDatabaseConfig extracts database config from .env files in a Laravel project.

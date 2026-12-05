@@ -19,6 +19,12 @@ DB_PASSWORD="secret123"
 
 APP_KEY=base64:somekey
 QUOTED_SINGLE='single quoted'
+export EXPORTED=yes
+exporter=kept
+COMMENTED=dev # the environment
+HASH_INSIDE=a#b
+QUOTED_COMMENTED="x # y" # trailing
+ESCAPED="a\"b"
 `
 	if err := os.WriteFile(envPath, []byte(content), 0644); err != nil {
 		t.Fatal(err)
@@ -30,14 +36,20 @@ QUOTED_SINGLE='single quoted'
 	}
 
 	tests := map[string]string{
-		"DB_CONNECTION": "mysql",
-		"DB_HOST":       "127.0.0.1",
-		"DB_PORT":       "3306",
-		"DB_DATABASE":   "myapp",
-		"DB_USERNAME":   "root",
-		"DB_PASSWORD":   "secret123",
-		"APP_KEY":       "base64:somekey",
-		"QUOTED_SINGLE": "single quoted",
+		"DB_CONNECTION":    "mysql",
+		"DB_HOST":          "127.0.0.1",
+		"DB_PORT":          "3306",
+		"DB_DATABASE":      "myapp",
+		"DB_USERNAME":      "root",
+		"DB_PASSWORD":      "secret123",
+		"APP_KEY":          "base64:somekey",
+		"QUOTED_SINGLE":    "single quoted",
+		"EXPORTED":         "yes",
+		"exporter":         "kept",
+		"COMMENTED":        "dev",
+		"HASH_INSIDE":      "a#b",
+		"QUOTED_COMMENTED": "x # y",
+		"ESCAPED":          `a\"b`,
 	}
 
 	for key, expected := range tests {
