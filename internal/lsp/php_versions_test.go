@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
 // phpVersionCase checks one PHP language feature through the real server, so a
@@ -395,11 +394,8 @@ func runPHPVersionCase(t *testing.T, tc phpVersionCase) {
 
 	h := newHarness(t)
 	defer h.close()
-	h.readResponse(h.send("initialize", map[string]interface{}{
-		"rootUri":      "file://" + root,
-		"capabilities": map[string]interface{}{},
-	}))
-	h.notify("initialized", map[string]interface{}{})
+	h.initialize(root)
+	h.await("indexing", h.server.indexed)
 	h.notify("textDocument/didOpen", map[string]interface{}{
 		"textDocument": map[string]interface{}{"uri": uri, "languageId": "php", "version": 1, "text": src},
 	})
@@ -453,34 +449,18 @@ func responseText(resp map[string]interface{}) string {
 	return strings.ReplaceAll(string(body), `\\`, `\`)
 }
 
-// collectDiagnostics returns "code: message" for the latest publish on uri,
-// waiting out the gap between the fast and slow diagnostic passes.
+// collectDiagnostics returns "code: message" for the first publish on uri,
+// which is final when the document was opened once the index was ready.
 func collectDiagnostics(h *lspHarness, uri string) []string {
 	h.t.Helper()
-	var latest []string
-	deadline := time.After(1500 * time.Millisecond)
-	for {
-		select {
-		case msg := <-h.notes:
-			if method, _ := msg["method"].(string); method != "textDocument/publishDiagnostics" {
-				continue
-			}
-			params, _ := msg["params"].(map[string]interface{})
-			if params["uri"] != uri {
-				continue
-			}
-			latest = latest[:0]
-			items, _ := params["diagnostics"].([]interface{})
-			for _, item := range items {
-				d, _ := item.(map[string]interface{})
-				code, _ := d["code"].(string)
-				message, _ := d["message"].(string)
-				latest = append(latest, code+": "+message)
-			}
-		case <-deadline:
-			return latest
-		}
+	diags := h.awaitDiagnostics(uri, anyDiagnostics)
+	got := make([]string, len(diags))
+	for i, d := range diags {
+		code, _ := d["code"].(string)
+		message, _ := d["message"].(string)
+		got[i] = code + ": " + message
 	}
+	return got
 }
 
 func hasDiagnostic(diags []string, code string) bool {

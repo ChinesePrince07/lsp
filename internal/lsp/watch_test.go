@@ -86,30 +86,15 @@ func waitForSymbols(t *testing.T, h *lspHarness, query string, want func([]strin
 
 func waitForDiagnostic(t *testing.T, h *lspHarness, uri, code string, present bool) {
 	t.Helper()
-	deadline := time.After(10 * time.Second)
-	for {
-		select {
-		case msg := <-h.notes:
-			if msg["method"] != "textDocument/publishDiagnostics" {
-				continue
+	h.awaitDiagnostics(uri, func(diags []map[string]interface{}) bool {
+		found := false
+		for _, d := range diags {
+			if d["code"] == code {
+				found = true
 			}
-			params := msg["params"].(map[string]interface{})
-			if params["uri"] != uri {
-				continue
-			}
-			found := false
-			for _, d := range params["diagnostics"].([]interface{}) {
-				if d.(map[string]interface{})["code"] == code {
-					found = true
-				}
-			}
-			if found == present {
-				return
-			}
-		case <-deadline:
-			t.Fatalf("no diagnostics for %s with %s present=%v", uri, code, present)
 		}
-	}
+		return found == present
+	})
 }
 
 func openDocument(h *lspHarness, uri, text string) {

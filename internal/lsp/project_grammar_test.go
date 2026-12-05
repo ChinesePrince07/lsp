@@ -38,11 +38,8 @@ func TestTheProjectsPHPVersionDecidesTheGrammar(t *testing.T) {
 			uri := "file://" + path
 			h := newHarness(t)
 			defer h.close()
-			h.readResponse(h.send("initialize", map[string]interface{}{
-				"rootUri":      "file://" + root,
-				"capabilities": map[string]interface{}{},
-			}))
-			h.notify("initialized", map[string]interface{}{})
+			h.initialize(root)
+			h.await("indexing", h.server.indexed)
 			h.notify("textDocument/didOpen", map[string]interface{}{
 				"textDocument": map[string]interface{}{"uri": uri, "languageId": "php", "version": 1, "text": php74Source},
 			})
@@ -84,11 +81,8 @@ function run(Skin $skin): void {
 	uri := "file://" + path
 	h := newHarness(t)
 	defer h.close()
-	h.readResponse(h.send("initialize", map[string]interface{}{
-		"rootUri":      "file://" + root,
-		"capabilities": map[string]interface{}{},
-	}))
-	h.notify("initialized", map[string]interface{}{})
+	h.initialize(root)
+	h.await("indexing", h.server.indexed)
 	h.notify("textDocument/didOpen", map[string]interface{}{
 		"textDocument": map[string]interface{}{"uri": uri, "languageId": "php", "version": 1, "text": src},
 	})

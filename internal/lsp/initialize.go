@@ -198,6 +198,7 @@ func (s *Server) handleInitialized(msg *jsonRPCMessage) {
 	s.goSafe("analyzeModels", func() {
 		indexWg.Wait()
 		s.workspace.AnalyzeModels()
+		close(s.modelsAnalyzed)
 	})
 	s.goSafe("symfonyCommands", func() {
 		indexWg.Wait()

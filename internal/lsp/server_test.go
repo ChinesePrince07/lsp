@@ -161,6 +161,58 @@ func (h *lspHarness) readNotification(method string, timeout time.Duration) map[
 	}
 }
 
+// serverTimeout bounds every wait on the server's own signals: generous, as a
+// loaded machine is slow, but a server that hangs still fails the test.
+const serverTimeout = 2 * time.Minute
+
+func (h *lspHarness) initialize(root string) {
+	h.t.Helper()
+	h.readResponse(h.send("initialize", map[string]interface{}{"rootUri": "file://" + root, "capabilities": map[string]interface{}{}}))
+	h.notify("initialized", map[string]interface{}{})
+}
+
+// await waits until the server closes ready, such as server.indexed.
+func (h *lspHarness) await(what string, ready <-chan struct{}) {
+	h.t.Helper()
+	select {
+	case <-ready:
+	case <-time.After(serverTimeout):
+		h.t.Fatalf("%s never finished", what)
+	}
+}
+
+// awaitDiagnostics returns the diagnostics of the first publish on uri that
+// matches want.
+func (h *lspHarness) awaitDiagnostics(uri string, want func([]map[string]interface{}) bool) []map[string]interface{} {
+	h.t.Helper()
+	deadline := time.After(serverTimeout)
+	for {
+		select {
+		case msg := <-h.notes:
+			if msg["method"] != "textDocument/publishDiagnostics" {
+				continue
+			}
+			params, _ := msg["params"].(map[string]interface{})
+			if params["uri"] != uri {
+				continue
+			}
+			items, _ := params["diagnostics"].([]interface{})
+			diags := make([]map[string]interface{}, len(items))
+			for i, item := range items {
+				diags[i], _ = item.(map[string]interface{})
+			}
+			if want(diags) {
+				return diags
+			}
+		case <-deadline:
+			h.t.Fatalf("no diagnostics published for %s as the test waits for", uri)
+			return nil
+		}
+	}
+}
+
+func anyDiagnostics([]map[string]interface{}) bool { return true }
+
 func (h *lspHarness) close() {
 	h.in.Close()
 }

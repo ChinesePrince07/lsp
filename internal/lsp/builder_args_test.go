@@ -1,11 +1,9 @@
 package lsp
 
 import (
-	"encoding/json"
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
 // TestUnknownRelationOnSave saves a file that eager-loads relations of a
@@ -20,16 +18,10 @@ func TestUnknownRelationOnSave(t *testing.T) {
 	}
 	h := newHarness(t)
 	defer h.close()
-	h.readResponse(h.send("initialize", map[string]interface{}{"rootUri": "file://" + root, "capabilities": map[string]interface{}{}}))
-	h.notify("initialized", map[string]interface{}{})
-
-	// Model analysis runs in the background once indexing is done.
-	deadline := time.Now().Add(30 * time.Second)
-	for h.server.workspace == nil || h.server.index.Lookup(`App\Models\Product::$title`) == nil {
-		if time.Now().After(deadline) {
-			t.Fatal("model analysis never ran")
-		}
-		time.Sleep(20 * time.Millisecond)
+	h.initialize(root)
+	h.await("model analysis", h.server.modelsAnalyzed)
+	if h.server.index.Lookup(`App\Models\Product::$title`) == nil {
+		t.Fatal("model analysis didn't add Product's title column")
 	}
 
 	uri := "file://" + filepath.Join(root, "app/Http/Controllers/RelationProbeController.php")
@@ -54,32 +46,20 @@ class RelationProbeController
 	})
 	h.notify("textDocument/didSave", map[string]interface{}{"textDocument": map[string]interface{}{"uri": uri}})
 
-	deadline = time.Now().Add(10 * time.Second)
-	for time.Now().Before(deadline) {
-		msg := h.readNotification("textDocument/publishDiagnostics", 10*time.Second)
-		raw, _ := json.Marshal(msg["params"])
-		var params struct {
-			URI         string
-			Diagnostics []struct{ Code, Message string }
-		}
-		_ = json.Unmarshal(raw, &params)
-		if params.URI != uri {
-			continue
-		}
-		var got []string
-		for _, d := range params.Diagnostics {
-			if strings.HasPrefix(d.Code, "unknown-") {
-				got = append(got, string(d.Code)+": "+d.Message)
+	var got []string
+	h.awaitDiagnostics(uri, func(diags []map[string]interface{}) bool {
+		got = got[:0]
+		for _, d := range diags {
+			code, _ := d["code"].(string)
+			message, _ := d["message"].(string)
+			if strings.HasPrefix(code, "unknown-") {
+				got = append(got, code+": "+message)
 			}
 		}
-		if len(got) == 0 {
-			continue // the publish before the save
-		}
-		want := "unknown-relation: Unknown relation 'missingRelation' on model 'Product'"
-		if strings.Join(got, "\n") != want {
-			t.Fatalf("got %q, want %q", got, want)
-		}
-		return
+		return len(got) > 0
+	})
+	want := "unknown-relation: Unknown relation 'missingRelation' on model 'Product'"
+	if strings.Join(got, "\n") != want {
+		t.Fatalf("got %q, want %q", got, want)
 	}
-	t.Fatal("no unknown-relation diagnostic after saving")
 }
