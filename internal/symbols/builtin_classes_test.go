@@ -2,6 +2,7 @@ package symbols
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -106,6 +107,41 @@ func TestAStubbedInterfaceKeepsItsTemplates(t *testing.T) {
 	}
 	if m := idx.Lookup("ArrayAccess::offsetGet"); m == nil || m.URI == builtinRegistryURI {
 		t.Errorf("ArrayAccess::offsetGet is the stub's: %+v", m)
+	}
+}
+
+func TestAStubbedMethodWithoutNativeTypesTakesThemFromTheGeneratedTable(t *testing.T) {
+	idx := newIndexForPHP("8.4")
+	offsetGet := idx.Lookup("ArrayAccess::offsetGet")
+	if offsetGet == nil || offsetGet.URI == builtinRegistryURI {
+		t.Fatalf("ArrayAccess::offsetGet is the stub's: %+v", offsetGet)
+	}
+	if offsetGet.ReturnType != "mixed" || len(offsetGet.Params) != 1 || offsetGet.Params[0].Type != "mixed" {
+		t.Errorf("offsetGet(mixed $offset): mixed: %+v", offsetGet)
+	}
+	if !strings.Contains(offsetGet.DocComment, "@return TValue") {
+		t.Errorf("offsetGet keeps its stub's generic PHPDoc: %q", offsetGet.DocComment)
+	}
+	for fqn, want := range map[string]string{"Iterator::current": "mixed", "Iterator::next": "void", "Iterator::valid": "bool", "ArrayAccess::offsetSet": "void", "IteratorAggregate::getIterator": "Traversable"} {
+		if m := idx.Lookup(fqn); m == nil || m.ReturnType != want {
+			t.Errorf("%s returns %s: %+v", fqn, want, m)
+		}
+	}
+	if set := idx.Lookup("ArrayAccess::offsetSet"); set == nil || len(set.Params) != 2 || set.Params[1].Type != "mixed" {
+		t.Errorf("offsetSet(mixed $offset, mixed $value): %+v", set)
+	}
+}
+
+func TestALaterLayerKeepsTheNativeTypesItDeclares(t *testing.T) {
+	idx := NewIndex()
+	idx.IndexFileWithSource("builtin://core/php-7.4.php", "<?php\nclass Box { public function put(int $item, int $at): int {} }\n", SourceBuiltin)
+	idx.IndexFileWithSource("builtin://core/php-8.0.php", "<?php\nclass Box { public function put(string $item, $where): ?string {} }\n", SourceBuiltin)
+	put := idx.Lookup("Box::put")
+	if put == nil || put.ReturnType != "?string" || put.Params[0].Type != "string" {
+		t.Fatalf("the later layer's types win: %+v", put)
+	}
+	if put.Params[1].Type != "" {
+		t.Errorf("a parameter renamed since the earlier layer takes no type from it: %+v", put.Params[1])
 	}
 }
 

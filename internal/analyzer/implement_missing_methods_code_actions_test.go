@@ -315,9 +315,9 @@ func TestGetCodeActionsImplementMissingMethodsKeepsAByReferenceReturn(t *testing
 }
 
 func TestGetCodeActionsImplementMissingMethodsDropsTypesTheProjectPHPCannotDeclare(t *testing.T) {
-	source := "<?php\nnamespace App;\n\nclass Bag implements \\JsonSerializable, \\Countable {\n}\n"
+	source := "<?php\nnamespace App;\n\nclass Bag implements \\JsonSerializable, \\Countable, \\ArrayAccess {\n}\n"
 	text := implementMissingMethodsTextOn(t, token.PHP74, map[string]string{"file:///test.php": source}, "file:///test.php", 3)
-	for _, want := range []string{"public function jsonSerialize()\n", "public function count(): int\n"} {
+	for _, want := range []string{"public function jsonSerialize()\n", "public function count(): int\n", "public function offsetGet($offset)\n", "public function offsetSet($offset, $value): void\n"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("missing %q in:\n%s", want, text)
 		}
@@ -395,17 +395,22 @@ func TestGetCodeActionsImplementMissingMethodsFromBuiltinInterfaces(t *testing.T
 	source := `<?php
 namespace App;
 
-class Bag implements \Countable, \ArrayAccess, \JsonSerializable {
+class Bag implements \Countable, \ArrayAccess, \JsonSerializable, \Iterator {
 }
 `
 	text := implementMissingMethodsText(t, map[string]string{"file:///test.php": source}, "file:///test.php", 3)
 	for _, want := range []string{
 		"    public function count(): int\n    {\n        throw new \\BadMethodCallException(__METHOD__ . ' is not implemented.');\n    }",
-		"public function jsonSerialize(): mixed",
-		"public function offsetExists($offset)",
-		"public function offsetGet($offset)",
-		"public function offsetSet($offset, $value)",
-		"public function offsetUnset($offset)",
+		"public function jsonSerialize(): mixed\n",
+		"public function offsetExists(mixed $offset): bool\n",
+		"public function offsetGet(mixed $offset): mixed\n",
+		"public function offsetSet(mixed $offset, mixed $value): void\n",
+		"public function offsetUnset(mixed $offset): void\n",
+		"public function current(): mixed\n",
+		"public function key(): mixed\n",
+		"public function next(): void\n",
+		"public function rewind(): void\n",
+		"public function valid(): bool\n",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("missing %q in:\n%s", want, text)
