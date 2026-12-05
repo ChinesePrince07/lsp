@@ -8,6 +8,7 @@ import (
 
 	frameworklaravel "github.com/Tusk-PHP/lsp/internal/framework/laravel"
 	"github.com/Tusk-PHP/lsp/internal/symbols"
+	"github.com/Tusk-PHP/lsp/internal/textpos"
 )
 
 // MigrationColumn represents a column discovered from a migration file.
@@ -91,11 +92,11 @@ func ScanMigrationColumns(rootPath string) map[string]map[string]*MigrationColum
 	tableColumns := make(map[string]map[string]*MigrationColumn)
 
 	for _, path := range migrationFiles {
-		content, err := os.ReadFile(path)
+		content, err := textpos.ReadText(path)
 		if err != nil {
 			continue
 		}
-		parseMigrationFile(string(content), tableColumns)
+		parseMigrationFile(content, tableColumns)
 	}
 	return tableColumns
 }
@@ -171,11 +172,11 @@ func ScanMigrationSchema(rootPath string) *Schema {
 
 	tableColumns := make(map[string]map[string]*MigrationColumn)
 	for _, path := range migrationFiles {
-		content, err := os.ReadFile(path)
+		content, err := textpos.ReadText(path)
 		if err != nil {
 			continue
 		}
-		parseMigrationFile(string(content), tableColumns)
+		parseMigrationFile(content, tableColumns)
 	}
 	if len(tableColumns) == 0 {
 		return nil

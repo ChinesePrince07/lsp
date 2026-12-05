@@ -11,6 +11,7 @@ import (
 	"github.com/Tusk-PHP/lsp/internal/framework/laravel/blade"
 	"github.com/Tusk-PHP/lsp/internal/php/token"
 	"github.com/Tusk-PHP/lsp/internal/symbols"
+	"github.com/Tusk-PHP/lsp/internal/textpos"
 )
 
 // Registration is where a provider registers something, for definition and
@@ -177,12 +178,11 @@ func (p *Providers) read() *Registrations {
 		r.AnonymousPaths = append(r.AnonymousPaths, AnonymousPath{Dir: d})
 	}
 	for _, path := range files {
-		data, err := os.ReadFile(path)
+		src, err := textpos.ReadText(path)
 		if err != nil {
 			r.UnknownComponents = true
 			continue
 		}
-		src := string(data)
 		if !strings.Contains(src, "Blade") && !strings.Contains(src, "blade.compiler") && !strings.Contains(src, "View") &&
 			!strings.Contains(src, "loadView") && !strings.Contains(src, "hasViews") {
 			continue

@@ -180,11 +180,10 @@ func discoverCommandsFromDir(dir string, byURI map[string][]CommandEntry, gramma
 		if err != nil || info == nil || info.IsDir() || filepath.Ext(path) != ".php" {
 			return nil
 		}
-		data, err := os.ReadFile(path)
+		src, err := textpos.ReadText(path)
 		if err != nil {
 			return nil
 		}
-		src := string(data)
 		if !mayDeclareCommand(src) {
 			return nil
 		}

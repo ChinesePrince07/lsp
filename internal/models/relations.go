@@ -86,11 +86,11 @@ func laravelRelations(index *symbols.Index) []Relation {
 }
 
 func extractEloquentRelations(model *symbols.Symbol, grammars phpparser.GrammarRange) []Relation {
-	content, err := symbols.ReadURI(model.URI)
+	content, err := symbols.ReadURIText(model.URI)
 	if err != nil {
 		return nil
 	}
-	source := newModelSource(string(content), grammars)
+	source := newModelSource(content, grammars)
 	classNode, decls := source.class(model.FQN)
 	if classNode == nil {
 		return nil
@@ -127,11 +127,11 @@ func symfonyEntities(index *symbols.Index) []indexedEntity {
 	seen := make(map[string]bool)
 	var result []indexedEntity
 	for _, uri := range index.GetAllFileURIs() {
-		raw, err := symbols.ReadURI(uri)
+		raw, err := symbols.ReadURIText(uri)
 		if err != nil {
 			continue
 		}
-		for _, entity := range doctrineEntitiesIn(string(raw), index.GrammarOf(uri)) {
+		for _, entity := range doctrineEntitiesIn(raw, index.GrammarOf(uri)) {
 			sym := index.Lookup(entity.fqn)
 			if sym == nil || seen[entity.fqn] {
 				continue

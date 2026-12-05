@@ -96,11 +96,11 @@ func injectEloquentStaticMethods(index *symbols.Index, model *symbols.Symbol) {
 }
 
 func analyzeModel(index *symbols.Index, model *symbols.Symbol) {
-	content, err := symbols.ReadURI(model.URI)
+	content, err := symbols.ReadURIText(model.URI)
 	if err != nil {
 		return
 	}
-	analyzeModelSource(index, model, newModelSource(string(content), index.GrammarOf(model.URI)))
+	analyzeModelSource(index, model, newModelSource(content, index.GrammarOf(model.URI)))
 }
 
 type modelSource struct {

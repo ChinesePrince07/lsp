@@ -115,11 +115,11 @@ func (ca *ContainerAnalyzer) extractFacadeAccessor(classFQN string) string {
 		if m.Name != "getFacadeAccessor" {
 			continue
 		}
-		content, err := symbols.ReadURI(m.URI)
+		content, err := symbols.ReadURIText(m.URI)
 		if err != nil {
 			continue
 		}
-		return parseFacadeAccessorReturn(string(content), ca.index.GrammarOf(m.URI))
+		return parseFacadeAccessorReturn(content, ca.index.GrammarOf(m.URI))
 	}
 	return ""
 }
@@ -177,8 +177,8 @@ func (ca *ContainerAnalyzer) AnalyzeConstructorInjection(classFQN string) []Inje
 	// independent of whether the AST parser correctly captures param names.
 	var autowireList []autowireAttr
 	if ca.framework == "symfony" {
-		if data, err := symbols.ReadURI(sym.URI); err == nil {
-			autowireList = constructorAutowire(string(data), sym.FQN, ca.index.GrammarOf(sym.URI))
+		if data, err := symbols.ReadURIText(sym.URI); err == nil {
+			autowireList = constructorAutowire(data, sym.FQN, ca.index.GrammarOf(sym.URI))
 		}
 	}
 

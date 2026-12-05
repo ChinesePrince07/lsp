@@ -353,13 +353,12 @@ func parseSymfonyTranslationFilename(base string) (domain, locale string) {
 // ---- YAML translation files ----
 
 func discoverYAMLTranslationEntries(path string) []TranslationEntry {
-	data, err := os.ReadFile(path)
+	src, err := textpos.ReadText(path)
 	if err != nil {
 		return nil
 	}
 	domain, locale := parseSymfonyTranslationFilename(filepath.Base(path))
 	uri := translationPathToURI(path)
-	src := string(data)
 	return parseYAMLTranslationContent(src, domain, locale, filepath.Base(path), uri)
 }
 
@@ -491,14 +490,13 @@ func yamlLineStarts(src string) []int {
 // discoverPHPTranslationEntries parses a PHP array translation file.
 // Reuses the same hand-rolled approach as the Laravel resolver.
 func discoverPHPTranslationEntries(path string) []TranslationEntry {
-	data, err := os.ReadFile(path)
+	src, err := textpos.ReadText(path)
 	if err != nil {
 		return nil
 	}
 
 	domain, locale := parseSymfonyTranslationFilename(filepath.Base(path))
 	uri := translationPathToURI(path)
-	src := string(data)
 
 	open := strings.Index(src, "[")
 	if open < 0 {
@@ -713,14 +711,13 @@ type xliffDocV2 struct {
 }
 
 func discoverXLIFFTranslationEntries(path string) []TranslationEntry {
-	data, err := os.ReadFile(path)
+	src, err := textpos.ReadText(path)
 	if err != nil {
 		return nil
 	}
 
 	domain, locale := parseSymfonyTranslationFilename(filepath.Base(path))
 	uri := translationPathToURI(path)
-	src := string(data)
 
 	entries := parseXLIFFContent(src, domain, locale, filepath.Base(path), uri)
 	return entries

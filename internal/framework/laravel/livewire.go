@@ -1,13 +1,13 @@
 package laravel
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/Tusk-PHP/lsp/internal/php/ast"
 	phpparser "github.com/Tusk-PHP/lsp/internal/php/parser"
 	"github.com/Tusk-PHP/lsp/internal/php/token"
+	"github.com/Tusk-PHP/lsp/internal/textpos"
 )
 
 // livewireLocations returns the directories Livewire 4 registers as
@@ -18,14 +18,13 @@ func livewireLocations(root string) (dirs []string, known bool) {
 	if !isDir(filepath.Join(root, "vendor", "livewire", "livewire")) {
 		return nil, true
 	}
-	data, err := os.ReadFile(filepath.Join(root, "config", "livewire.php"))
+	src, err := textpos.ReadText(filepath.Join(root, "config", "livewire.php"))
 	if err != nil {
-		data, err = os.ReadFile(filepath.Join(root, "vendor", "livewire", "livewire", "config", "livewire.php"))
+		src, err = textpos.ReadText(filepath.Join(root, "vendor", "livewire", "livewire", "config", "livewire.php"))
 		if err != nil {
 			return nil, true
 		}
 	}
-	src := string(data)
 	config := phpparser.Parse(src, token.Latest).ReturnedArray()
 	if config == nil {
 		return nil, false

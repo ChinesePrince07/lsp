@@ -411,11 +411,11 @@ func (t *ViewTypes) source(uri string) string {
 			return src
 		}
 	}
-	data, err := symbols.ReadURI(uri)
+	data, err := symbols.ReadURIText(uri)
 	if err != nil {
 		return ""
 	}
-	return string(data)
+	return data
 }
 
 // camel turns an attribute name such as `alert-type` into the variable a

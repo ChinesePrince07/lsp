@@ -197,11 +197,11 @@ func localeRank(locale, preferred string) int {
 
 func (r *TranslationResolver) defaultLocale() string {
 	appConfig := filepath.Join(r.rootPath, "config", "app.php")
-	data, err := os.ReadFile(appConfig)
+	data, err := textpos.ReadText(appConfig)
 	if err != nil {
 		return "en"
 	}
-	lines := strings.Split(string(data), "\n")
+	lines := strings.Split(data, "\n")
 	for _, line := range lines {
 		trimmed := strings.TrimSpace(line)
 		if !strings.Contains(trimmed, "'locale'") && !strings.Contains(trimmed, "\"locale\"") {
@@ -284,12 +284,11 @@ func discoverPHPTranslationEntries(localeDir string) []TranslationEntry {
 }
 
 func parsePHPTranslationFile(path, locale, prefix string) []TranslationEntry {
-	data, err := os.ReadFile(path)
+	src, err := textpos.ReadText(path)
 	if err != nil {
 		return nil
 	}
 
-	src := string(data)
 	open := strings.Index(src, "[")
 	if open < 0 {
 		return nil
@@ -309,19 +308,18 @@ func parsePHPTranslationFile(path, locale, prefix string) []TranslationEntry {
 }
 
 func discoverJSONTranslationEntries(path string) []TranslationEntry {
-	data, err := os.ReadFile(path)
+	src, err := textpos.ReadText(path)
 	if err != nil {
 		return nil
 	}
 
 	var raw map[string]any
-	if err := json.Unmarshal(data, &raw); err != nil {
+	if err := json.Unmarshal([]byte(src), &raw); err != nil {
 		return nil
 	}
 
 	locale := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
 	uri := symbols.PathToURI(path)
-	src := string(data)
 
 	keys := make([]string, 0, len(raw))
 	for key := range raw {

@@ -263,11 +263,11 @@ func injectLaravelSchemaProperties(index *symbols.Index, schema *Schema) {
 func injectSymfonySchemaProperties(index *symbols.Index, schema *Schema, rootPath string) {
 	uris := index.GetAllFileURIs()
 	for _, uri := range uris {
-		content, err := symbols.ReadURI(uri)
+		content, err := symbols.ReadURIText(uri)
 		if err != nil {
 			continue
 		}
-		injectDoctrineSchemaSource(index, schema, uri, string(content))
+		injectDoctrineSchemaSource(index, schema, uri, content)
 	}
 }
 

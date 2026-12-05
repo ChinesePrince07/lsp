@@ -8,8 +8,9 @@
 // Lines are those the LSP counts: \n, \r\n and a lone \r each end one. The
 // engine splits lines on \n only, so the text it reads must already have its
 // lone \r turned into \n. CoreText does that without changing any byte
-// offset, and ReadText reads a file through it, so that every reader of PHP
-// source from disk gets the same lines as the client and positions agree.
+// offset, and ReadText reads a file through it, so that every reader of
+// source from disk (PHP, and the YAML, XML and JSON framework scanners read)
+// gets the same lines as the client and positions agree.
 package textpos
 
 // Position is a zero-based line and the byte column on it.

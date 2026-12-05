@@ -181,7 +181,7 @@ func discoverRoutesFromConfigPath(path, pathPrefix, namePrefix string, visited m
 	}
 	visited[cleanPath] = true
 
-	content, err := os.ReadFile(cleanPath)
+	content, err := textpos.ReadText(cleanPath)
 	if err != nil {
 		return nil
 	}
@@ -189,9 +189,9 @@ func discoverRoutesFromConfigPath(path, pathPrefix, namePrefix string, visited m
 	var entries []routeConfigEntry
 	switch strings.ToLower(filepath.Ext(cleanPath)) {
 	case ".yaml", ".yml":
-		entries = parseYAMLRouteConfig(cleanPath, string(content))
+		entries = parseYAMLRouteConfig(cleanPath, content)
 	case ".xml":
-		entries = parseXMLRouteConfig(cleanPath, string(content))
+		entries = parseXMLRouteConfig(cleanPath, content)
 	default:
 		return nil
 	}
@@ -260,7 +260,7 @@ func discoverRoutesFromAttributeDir(root, pathPrefix, namePrefix string, index *
 }
 
 func discoverRoutesFromAttributeFile(path, pathPrefix, namePrefix string, index *symbols.Index) []Route {
-	source, err := os.ReadFile(path)
+	source, err := textpos.ReadText(path)
 	if err != nil {
 		return nil
 	}
@@ -270,7 +270,7 @@ func discoverRoutesFromAttributeFile(path, pathPrefix, namePrefix string, index 
 		uri = symbols.PathToURI(abs)
 	}
 
-	routes := discoverRoutesInFile(uri, string(source), index.GrammarOf(uri))
+	routes := discoverRoutesInFile(uri, source, index.GrammarOf(uri))
 	for i := range routes {
 		routes[i].Name = namePrefix + routes[i].Name
 		routes[i].Path = joinRoutePath(pathPrefix, routes[i].Path)

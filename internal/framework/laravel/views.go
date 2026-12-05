@@ -9,6 +9,7 @@ import (
 
 	"github.com/Tusk-PHP/lsp/internal/parser"
 	"github.com/Tusk-PHP/lsp/internal/symbols"
+	"github.com/Tusk-PHP/lsp/internal/textpos"
 )
 
 type View struct {
@@ -420,12 +421,12 @@ func (v *Views) ViewsKnown() bool {
 		if _, ok := livewireLocations(v.rootPath); !ok {
 			return
 		}
-		cfg, err := os.ReadFile(filepath.Join(v.rootPath, "config", "view.php"))
+		cfg, err := textpos.ReadText(filepath.Join(v.rootPath, "config", "view.php"))
 		if err != nil {
 			v.known = true
 			return
 		}
-		v.known = onlyDefaultViewPath(string(cfg))
+		v.known = onlyDefaultViewPath(cfg)
 	})
 	return v.known
 }

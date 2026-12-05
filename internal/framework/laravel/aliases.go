@@ -1,7 +1,6 @@
 package laravel
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -11,6 +10,7 @@ import (
 	phpparser "github.com/Tusk-PHP/lsp/internal/php/parser"
 	"github.com/Tusk-PHP/lsp/internal/php/token"
 	"github.com/Tusk-PHP/lsp/internal/symbols"
+	"github.com/Tusk-PHP/lsp/internal/textpos"
 )
 
 // defaultAliases are the aliases Laravel registers for every app
@@ -109,8 +109,8 @@ func (a *Aliases) Load() {
 		add(name, target)
 	}
 	appConfig := filepath.Join(a.rootPath, "config", "app.php")
-	if data, err := os.ReadFile(appConfig); err == nil {
-		for name, target := range configAliases(string(data), a.grammarOf(symbols.PathToURI(appConfig))) {
+	if data, err := textpos.ReadText(appConfig); err == nil {
+		for name, target := range configAliases(data, a.grammarOf(symbols.PathToURI(appConfig))) {
 			add(name, target)
 		}
 	}

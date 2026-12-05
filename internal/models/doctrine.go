@@ -199,11 +199,11 @@ var doctrinePluralRelations = map[string]bool{
 func AnalyzeDoctrineEntities(index *symbols.Index, rootPath string) {
 	uris := index.GetAllFileURIs()
 	for _, uri := range uris {
-		content, err := symbols.ReadURI(uri)
+		content, err := symbols.ReadURIText(uri)
 		if err != nil {
 			continue
 		}
-		analyzeDoctrineSource(index, rootPath, uri, string(content))
+		analyzeDoctrineSource(index, rootPath, uri, content)
 	}
 }
 

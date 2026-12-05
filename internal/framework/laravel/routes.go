@@ -61,11 +61,11 @@ func (idx *RouteIndex) ScanWorkspace() error {
 		if err != nil || info == nil || info.IsDir() || filepath.Ext(path) != ".php" {
 			return nil
 		}
-		content, err := os.ReadFile(path)
+		content, err := textpos.ReadText(path)
 		if err != nil {
 			return nil
 		}
-		idx.IndexFile(symbols.PathToURI(path), string(content))
+		idx.IndexFile(symbols.PathToURI(path), content)
 		return nil
 	})
 }
