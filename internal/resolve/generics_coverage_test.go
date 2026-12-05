@@ -202,19 +202,6 @@ func TestGenericResolverHelperCoverage(t *testing.T) {
 		}
 	})
 
-	t.Run("template substitution helpers resolve names", func(t *testing.T) {
-		subst := map[string]ResolvedType{"TModel": {FQN: "App\\Logger"}}
-		if got := resolveTypeParam(r, "TModel", "App\\Repository", subst, file); got != "App\\Logger" {
-			t.Fatalf("got %q", got)
-		}
-		if got := resolveTypeParam(r, "static", "App\\Repository", subst, file); got != "App\\Repository" {
-			t.Fatalf("got %q", got)
-		}
-		if got := resolveStaticOrClassName(r, "Logger", "App\\Repository", file); got != "App\\Logger" {
-			t.Fatalf("got %q", got)
-		}
-	})
-
 	t.Run("union parts keep brackets whole", func(t *testing.T) {
 		cases := []struct {
 			raw      string

@@ -203,6 +203,30 @@ func TestMappedTemplateReturn(t *testing.T) {
 	}
 }
 
+func TestTemplateMappingsAreOnlyForClassesWithoutGenerics(t *testing.T) {
+	idx := symbols.NewIndex()
+	idx.SetTemplateMappings(map[string]symbols.TemplateMapping{
+		"App\\Box":     {Params: []string{"TItem"}, Methods: map[string]string{"first": "?TItem"}},
+		"App\\Generic": {Params: []string{"TItem"}, Methods: map[string]string{"first": "?TItem"}},
+	})
+	idx.IndexFile("file:///Generic.php", "<?php\nnamespace App;\n/** @template TItem */\nclass Generic {\n    public function first() {}\n}\n")
+	r := NewResolver(idx)
+	item := []ResolvedType{{FQN: "App\\Models\\Category"}}
+	if got := r.mappedTemplateReturn("App\\Box", "first", item).String(); got != "?App\\Models\\Category" {
+		t.Errorf("a class without generics is typed from its mapping, got %q", got)
+	}
+	if got := r.mappedTemplateReturn("App\\Generic", "first", item); !got.IsEmpty() {
+		t.Errorf("a class whose PHPDoc declares its templates is typed from them, not its mapping, got %q", got.String())
+	}
+	first := r.FindMember("App\\Generic", "first")
+	if first == nil {
+		t.Fatal("first() is indexed")
+	}
+	if got := r.MemberTypeForCall(first, nil, "", item, nil); got.FQN == "App\\Models\\Category" {
+		t.Errorf("first() documents no return type and its class declares generics, so the mapping says nothing about it, got %q", got.String())
+	}
+}
+
 // A callable with a return type is parenthesised in a union, so its return
 // type isn't read as running on to the union's other parts.
 func TestFullStringParenthesisesCallablesInUnions(t *testing.T) {

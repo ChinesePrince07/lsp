@@ -11,12 +11,10 @@ func (r *Resolver) templateMapping(classFQN string) (symbols.TemplateMapping, bo
 	if r.Index == nil {
 		return symbols.TemplateMapping{}, false
 	}
+	if sym := r.Index.Lookup(classFQN); sym != nil && len(sym.Templates) > 0 {
+		return symbols.TemplateMapping{}, false
+	}
 	return r.Index.TemplateMappingOf(classFQN)
-}
-
-func (r *Resolver) hasTemplateMapping(classFQN string) bool {
-	_, ok := r.templateMapping(classFQN)
-	return ok
 }
 
 func (r *Resolver) mappedTemplateReturn(classFQN, methodName string, typeParams []ResolvedType) ResolvedType {

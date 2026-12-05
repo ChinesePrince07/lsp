@@ -340,30 +340,6 @@ func (r *Resolver) MemberTypeResolved(member *symbols.Symbol, file *parser.FileN
 	return r.MemberTypeForCall(member, file, callerFQN, typeContext, nil)
 }
 
-// resolveTypeParam resolves a type name that could be static/self/$this,
-// a template parameter name (TModel), or a regular class name.
-func resolveTypeParam(r *Resolver, name, staticFQN string, templateSubst map[string]ResolvedType, file *parser.FileNode) string {
-	switch name {
-	case "static", "self", "$this":
-		return staticFQN
-	}
-	if sub, ok := templateSubst[name]; ok {
-		return sub.FQN
-	}
-	return r.ResolveClassName(name, file)
-}
-
-// resolveStaticOrClassName resolves "static"/"self"/"$this" to the caller FQN,
-// or resolves a regular class name through use statements.
-func resolveStaticOrClassName(r *Resolver, name, staticFQN string, file *parser.FileNode) string {
-	switch name {
-	case "static", "self", "$this":
-		return staticFQN
-	default:
-		return r.ResolveClassName(name, file)
-	}
-}
-
 func (r *Resolver) resolveDocType(raw string, file *parser.FileNode) ResolvedType {
 	return r.applyEnv(ParseGenericType(raw), typeEnv{file: file, fileFirst: true})
 }

@@ -109,7 +109,8 @@ func TestChainReturnTypeResolution(t *testing.T) {
 	})
 
 	t.Run("full chain: query->with->get->map", func(t *testing.T) {
-		// Eloquent's Collection::map() gives a base collection, as Laravel declares it.
+		// These stubs declare no generics, as Laravel before 9 didn't, so the
+		// Laravel template mappings type map() as a base collection.
 		typ := resolve("Category::query()->with(['products'])->get(['id'])->map(fn($x) => $x)", preamble)
 		if typ != "Illuminate\\Support\\Collection" {
 			t.Errorf("expected Collection, got %q", typ)
