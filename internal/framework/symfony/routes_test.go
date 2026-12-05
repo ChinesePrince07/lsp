@@ -11,6 +11,7 @@ import (
 	phpparser "github.com/Tusk-PHP/lsp/internal/php/parser"
 	"github.com/Tusk-PHP/lsp/internal/php/token"
 	"github.com/Tusk-PHP/lsp/internal/symbols"
+	"github.com/Tusk-PHP/lsp/internal/symbols/symboltest"
 	"github.com/Tusk-PHP/lsp/internal/textpos"
 )
 
@@ -325,5 +326,51 @@ namespace App\B {
 	}
 	if got := routesIn("file:///c.php", src, nil, nil); got != nil {
 		t.Errorf("routes of a file that didn't parse = %v, want none", got)
+	}
+}
+
+func TestControllerFilesImportedInConfigAreReadWithTheIndexsGrammar(t *testing.T) {
+	root := t.TempDir()
+	mustWriteFile(t, filepath.Join(root, "composer.json"), "{}\n")
+	mustWriteFile(t, filepath.Join(root, "config", "routes.yaml"), `admin:
+  resource: ../src/Admin/DashboardController.php
+  type: attribute
+  prefix: /admin
+  name_prefix: admin_
+`)
+	controller := filepath.Join(root, "src", "Admin", "DashboardController.php")
+	source := `<?php
+namespace App\Admin;
+
+use Symfony\Component\Routing\Attribute\Route;
+
+class DashboardController
+{
+    #[Route('/dashboard', name: 'dashboard')]
+    public function index(): void {}
+}
+`
+	mustWriteFile(t, controller, source)
+	kernel := filepath.Join(root, "src", "Kernel.php")
+	mustWriteFile(t, kernel, "<?php\nnamespace App;\nclass Kernel {}\n")
+	routes := func(pin bool) map[string]string {
+		idx := symbols.NewIndex()
+		idx.IndexFileWithSource(symbols.PathToURI(kernel), "<?php\nnamespace App;\nclass Kernel {}\n", symbols.SourceProject)
+		if pin {
+			symboltest.PinToPHP74(t, idx, symbols.PathToURI(controller), source)
+		} else {
+			idx.IndexFile(symbols.PathToURI(controller), source)
+		}
+		got := map[string]string{}
+		for _, route := range DiscoverRoutes(idx) {
+			got[route.Name] = route.Path
+		}
+		return got
+	}
+	if got := routes(false); got["admin_dashboard"] != "/admin/dashboard" {
+		t.Errorf("the imported controller read with the newest grammar has routes %v, want admin_dashboard", got)
+	}
+	if got := routes(true); len(got) != 0 {
+		t.Errorf("the imported controller is read as PHP 7.4, where #[Route] is a comment, yet has routes %v", got)
 	}
 }

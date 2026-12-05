@@ -11,6 +11,7 @@ import (
 	phpparser "github.com/Tusk-PHP/lsp/internal/php/parser"
 	"github.com/Tusk-PHP/lsp/internal/php/token"
 	"github.com/Tusk-PHP/lsp/internal/symbols"
+	"github.com/Tusk-PHP/lsp/internal/symbols/symboltest"
 )
 
 func TestDiscoverCommandsAsCommandAttribute(t *testing.T) {
@@ -111,7 +112,7 @@ class BarCommand extends Command {}
 }
 
 func TestCommandIndexFind(t *testing.T) {
-	ci := NewCommandIndex(phpparser.OnlyGrammar(token.Latest))
+	ci := NewCommandIndex(latestGrammar)
 	ci.UpdateFile("file:///src/Command/TestCommand.php", "<?php\nnamespace App\\Command;\nuse Symfony\\Component\\Console\\Attribute\\AsCommand;\n#[AsCommand(name: 'app:test')]\nclass TestCommand {}\n")
 	if e := ci.Find("app:test"); e == nil {
 		t.Fatal("expected to find app:test")
@@ -339,7 +340,7 @@ class Application extends BaseApplication {}
 }
 
 func TestCommandIndexUpdateFile(t *testing.T) {
-	ci := NewCommandIndex(phpparser.OnlyGrammar(token.Latest))
+	ci := NewCommandIndex(latestGrammar)
 	const uri = "file:///src/Command/A.php"
 	ci.UpdateFile(uri, "<?php\nuse Symfony\\Component\\Console\\Attribute\\AsCommand;\n#[AsCommand(name: 'app:a')]\nclass A {}\n")
 	ci.UpdateFile("file:///vendor/x/B.php", "<?php\nuse Symfony\\Component\\Console\\Attribute\\AsCommand;\n#[AsCommand(name: 'vendor:b')]\nclass B {}\n")
@@ -354,7 +355,7 @@ func TestCommandIndexUpdateFile(t *testing.T) {
 	if len(ci.All()) != 0 {
 		t.Errorf("after removing the attribute: %v", ci.All())
 	}
-	other := NewCommandIndex(phpparser.OnlyGrammar(token.Latest))
+	other := NewCommandIndex(latestGrammar)
 	other.UpdateFile(uri, "<?php\nuse Symfony\\Component\\Console\\Attribute\\AsCommand;\n#[AsCommand(name: 'app:z')]\nclass A {}\n")
 	ci.ReplaceWith(other)
 	if ci.Find("app:z") == nil {
@@ -449,5 +450,25 @@ func TestDiscoverCommandsReadsProjectFilesNotYetIndexed(t *testing.T) {
 	}
 	if want := symbols.PathToURI(command); cmd.URI != want {
 		t.Errorf("command URI = %q, want %q", cmd.URI, want)
+	}
+}
+
+func latestGrammar(string) phpparser.GrammarRange {
+	return phpparser.OnlyGrammar(token.Latest)
+}
+
+func TestCommandsAreReadWithTheIndexsGrammar(t *testing.T) {
+	const uri = "file:///src/Command/LegacyCommand.php"
+	const source = "<?php\n#[Pinned] function pinned() {} /*\nclass LegacyCommand { protected static $defaultName = 'app:legacy'; }\n// */\n"
+	idx := symbols.NewIndex()
+	symboltest.PinToPHP74(t, idx, uri, source)
+
+	if got := DiscoverCommands(idx).Names(); !slices.Equal(got, []string{"app:legacy"}) {
+		t.Errorf("discovered %v, want the command of the class PHP 7.4 reads, where it is code and not a comment", got)
+	}
+	ci := NewCommandIndex(idx.GrammarOf)
+	ci.UpdateFile(uri, source)
+	if got := ci.Names(); !slices.Equal(got, []string{"app:legacy"}) {
+		t.Errorf("an updated file gives %v, want the command of the class PHP 7.4 reads", got)
 	}
 }

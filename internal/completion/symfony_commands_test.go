@@ -19,7 +19,7 @@ namespace Symfony\Component\Console;
 class Application { public function find(string $name) {} }
 `)
 	p := NewProvider(idx, container.NewContainerAnalyzer(idx, "/project", "symfony"), "symfony")
-	commands := frameworksymfony.NewCommandIndex(phpparser.OnlyGrammar(token.Latest))
+	commands := frameworksymfony.NewCommandIndex(func(string) phpparser.GrammarRange { return phpparser.OnlyGrammar(token.Latest) })
 	commands.UpdateFile("file:///project/src/Command/SyncCommand.php", "<?php\nuse Symfony\\Component\\Console\\Attribute\\AsCommand;\n#[AsCommand(name: 'app:sync', description: 'Sync things')]\nclass SyncCommand {}\n")
 	commands.UpdateFile("file:///project/src/Command/OtherCommand.php", "<?php\nuse Symfony\\Component\\Console\\Attribute\\AsCommand;\n#[AsCommand(name: 'other:thing')]\nclass OtherCommand {}\n")
 	p.SetSymfonyCommands(commands)

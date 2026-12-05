@@ -203,14 +203,14 @@ func AnalyzeDoctrineEntities(index *symbols.Index, rootPath string) {
 		if err != nil {
 			continue
 		}
-		analyzeDoctrineSource(index, rootPath, string(content))
+		analyzeDoctrineSource(index, rootPath, uri, string(content))
 	}
 }
 
 // analyzeDoctrineSource injects the members of the Doctrine entities declared
 // in source, one file's text.
-func analyzeDoctrineSource(index *symbols.Index, rootPath, source string) {
-	for _, entity := range doctrineEntitiesIn(source, index.Grammars()) {
+func analyzeDoctrineSource(index *symbols.Index, rootPath, uri, source string) {
+	for _, entity := range doctrineEntitiesIn(source, index.GrammarOf(uri)) {
 		sym := index.Lookup(entity.fqn)
 		if sym == nil {
 			continue

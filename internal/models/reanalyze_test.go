@@ -1,9 +1,12 @@
 package models
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/Tusk-PHP/lsp/internal/symbols"
+	"github.com/Tusk-PHP/lsp/internal/symbols/symboltest"
 )
 
 const reanalyzeBaseModel = `<?php
@@ -155,5 +158,46 @@ if (! class_exists(User::class)) {
 	AnalyzeModelFile(idx, "/", "laravel", uri, source, nil, nil)
 	if !hasMember(idx, `App\Models\User`, "$posts") {
 		t.Error("the relation of a model declared inside an if block is missing")
+	}
+}
+
+const pinnedDoctrineUser = `<?php
+namespace App\Entity;
+
+use Doctrine\ORM\Mapping as ORM;
+
+#[Pinned] function pinned() {} /*
+/** @ORM\Entity */ class User {} // */
+`
+
+func legacyUsersSchema() *Schema {
+	return &Schema{Source: SchemaSourceLive, Tables: []SchemaTable{{Name: "user", Columns: []SchemaColumn{{Name: "legacy_flag", DataType: "tinyint"}}}}}
+}
+
+func TestAnalyzeModelFileReadsADoctrineEntityWithTheIndexsGrammar(t *testing.T) {
+	const uri = "file:///src/Entity/User.php"
+	idx := symbols.NewIndex()
+	symboltest.PinToPHP74(t, idx, uri, pinnedDoctrineUser)
+	AnalyzeModelFile(idx, "/", "symfony", uri, pinnedDoctrineUser, legacyUsersSchema(), nil)
+
+	if !hasMember(idx, `App\Entity\User`, "$legacy_flag") {
+		t.Error("User has no $legacy_flag from the user table, though PHP 7.4 reads its @ORM\\Entity docblock as code and not inside a comment")
+	}
+}
+
+func TestSymfonySchemaColumnsReachTheEntityTheIndexsGrammarReads(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "src", "Entity", "User.php")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(pinnedDoctrineUser), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	idx := symbols.NewIndex()
+	symboltest.PinToPHP74(t, idx, symbols.PathToURI(path), pinnedDoctrineUser)
+	injectSymfonySchemaProperties(idx, legacyUsersSchema(), filepath.Dir(path))
+
+	if !hasMember(idx, `App\Entity\User`, "$legacy_flag") {
+		t.Error("User has no $legacy_flag from the user table, though PHP 7.4 reads its @ORM\\Entity docblock as code and not inside a comment")
 	}
 }

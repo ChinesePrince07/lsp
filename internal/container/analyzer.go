@@ -308,7 +308,7 @@ var laravelDefaults = []ServiceBinding{
 
 func (ca *ContainerAnalyzer) parseLaravelProvider(path string, content string) providerBindings {
 	var bindings providerBindings
-	calls := newConfigCalls(content, ca.index.Grammars())
+	calls := newConfigCalls(content, ca.index.GrammarOf(symbols.PathToURI(path)))
 	for _, call := range calls.named("bind", "singleton") {
 		if len(call.args) == 0 || compactExpr(calls.text(call.owner)) != "$this->app" {
 			continue
@@ -431,7 +431,7 @@ func parseSymfonyServicesYAML(path, content string) serviceDefinitions {
 
 func (ca *ContainerAnalyzer) parseSymfonyPHPConfigFile(path, content string) serviceDefinitions {
 	var defs serviceDefinitions
-	calls := newConfigCalls(content, ca.index.Grammars())
+	calls := newConfigCalls(content, ca.index.GrammarOf(symbols.PathToURI(path)))
 	parameterBags := calls.parameterBags()
 	for _, call := range calls.named("set", "alias") {
 		if len(call.args) == 0 || calls.isParameterBag(call.owner, parameterBags) {
@@ -570,8 +570,8 @@ func compactExpr(s string) string {
 const asAliasFQN = `Symfony\Component\DependencyInjection\Attribute\AsAlias`
 
 func (ca *ContainerAnalyzer) parseSymfonyClasses(path string, content string) (attributeAliases, classBindings) {
-	calls := newConfigCalls(content, ca.index.Grammars())
 	uri := symbols.PathToURI(path)
+	calls := newConfigCalls(content, ca.index.GrammarOf(uri))
 	var bindings classBindings
 	for _, cls := range calls.file.Classes {
 		bindings = append(bindings, ServiceBinding{Abstract: cls.FullName, Concrete: cls.FullName, Singleton: true, Source: path, DefinitionURI: uri})

@@ -26,16 +26,16 @@ type CommandEntry struct {
 // safe for concurrent use: the server updates it as files change while
 // requests read it.
 type CommandIndex struct {
-	grammars phpparser.GrammarRange
-	mu       sync.RWMutex
-	byURI    map[string][]CommandEntry
-	entries  []CommandEntry // by name, one per name; rebuilt on change
+	grammarOf func(uri string) phpparser.GrammarRange
+	mu        sync.RWMutex
+	byURI     map[string][]CommandEntry
+	entries   []CommandEntry // by name, one per name; rebuilt on change
 }
 
-// NewCommandIndex returns an empty CommandIndex that reads files with the
-// project's PHP grammars.
-func NewCommandIndex(grammars phpparser.GrammarRange) *CommandIndex {
-	return &CommandIndex{grammars: grammars, byURI: map[string][]CommandEntry{}}
+// NewCommandIndex returns an empty CommandIndex that reads each file with
+// the grammars the index chose for it.
+func NewCommandIndex(grammarOf func(uri string) phpparser.GrammarRange) *CommandIndex {
+	return &CommandIndex{grammarOf: grammarOf, byURI: map[string][]CommandEntry{}}
 }
 
 // rebuildLocked recomputes the sorted entries from byURI. A name declared
@@ -69,7 +69,7 @@ func (ci *CommandIndex) UpdateFile(uri, source string) {
 	}
 	var found []CommandEntry
 	if mayDeclareCommand(source) {
-		found = discoverCommandsInFile(uri, source, ci.grammars)
+		found = discoverCommandsInFile(uri, source, ci.grammarOf(uri))
 	}
 	ci.mu.Lock()
 	defer ci.mu.Unlock()
@@ -151,7 +151,7 @@ const asCommandFQN = `Symfony\Component\Console\Attribute\AsCommand`
 // DiscoverCommands scans indexed project PHP sources for Symfony console commands,
 // recognising both #[AsCommand(...)] attributes and legacy $defaultName properties.
 func DiscoverCommands(index *symbols.Index) *CommandIndex {
-	ci := NewCommandIndex(index.Grammars())
+	ci := NewCommandIndex(index.GrammarOf)
 
 	for _, uri := range index.GetAllFileURIs() {
 		if strings.Contains(uri, "/vendor/") {
@@ -168,14 +168,14 @@ func DiscoverCommands(index *symbols.Index) *CommandIndex {
 
 	// Also scan project src/ directories directly for files not yet indexed
 	for _, root := range discoverSymfonyRoots(index) {
-		discoverCommandsFromDir(filepath.Join(root, "src"), ci.byURI, ci.grammars)
+		discoverCommandsFromDir(filepath.Join(root, "src"), ci.byURI, ci.grammarOf)
 	}
 
 	ci.rebuildLocked()
 	return ci
 }
 
-func discoverCommandsFromDir(dir string, byURI map[string][]CommandEntry, grammars phpparser.GrammarRange) {
+func discoverCommandsFromDir(dir string, byURI map[string][]CommandEntry, grammarOf func(uri string) phpparser.GrammarRange) {
 	filepath.Walk(dir, func(path string, info os.FileInfo, err error) error {
 		if err != nil || info == nil || info.IsDir() || filepath.Ext(path) != ".php" {
 			return nil
@@ -196,7 +196,7 @@ func discoverCommandsFromDir(dir string, byURI map[string][]CommandEntry, gramma
 		if _, ok := byURI[uri]; ok {
 			return nil
 		}
-		if found := discoverCommandsInFile(uri, src, grammars); len(found) > 0 {
+		if found := discoverCommandsInFile(uri, src, grammarOf(uri)); len(found) > 0 {
 			byURI[uri] = found
 		}
 		return nil

@@ -235,8 +235,8 @@ class Tag {}
 
 func TestDoctrineSkipsWhatIsNotIndexedOrMapped(t *testing.T) {
 	idx := symbols.NewIndex()
-	analyzeDoctrineSource(idx, t.TempDir(), "<?php\nclass Plain {}\n")
-	analyzeDoctrineSource(idx, t.TempDir(), "<?php\nuse Doctrine\\ORM\\Mapping as ORM;\n#[ORM\\Entity]\nclass NotIndexed {}\n")
+	analyzeDoctrineSource(idx, t.TempDir(), "file:///Plain.php", "<?php\nclass Plain {}\n")
+	analyzeDoctrineSource(idx, t.TempDir(), "file:///NotIndexed.php", "<?php\nuse Doctrine\\ORM\\Mapping as ORM;\n#[ORM\\Entity]\nclass NotIndexed {}\n")
 	dir := t.TempDir()
 	entity := "<?php\nnamespace App;\nuse Doctrine\\ORM\\Mapping as ORM;\n#[ORM\\Entity]\nclass Twice { #[ORM\\ManyToOne(targetEntity: Other::class)] private $other; }\n"
 	for _, name := range []string{"a.php", "b.php"} {
@@ -253,8 +253,8 @@ func TestDoctrineSkipsWhatIsNotIndexedOrMapped(t *testing.T) {
 
 func TestDoctrineEntityWithoutPropertyAttributesReadsXML(t *testing.T) {
 	idx, root := setupDoctrineIndex(t, "<?php\nnamespace App\\Entity;\nuse Doctrine\\ORM\\Mapping as ORM;\n#[ORM\\Entity]\nclass User { private $name; }\n")
-	analyzeDoctrineSource(idx, root, "<?php\nnamespace App\\Entity;\nuse Doctrine\\ORM\\Mapping as ORM;\n#[ORM\\Entity]\nclass User { private $name; }\n")
-	injectDoctrineSchemaSource(idx, &Schema{}, "<?php\nclass Plain {}\n")
+	analyzeDoctrineSource(idx, root, symbols.PathToURI(filepath.Join(root, "User.php")), "<?php\nnamespace App\\Entity;\nuse Doctrine\\ORM\\Mapping as ORM;\n#[ORM\\Entity]\nclass User { private $name; }\n")
+	injectDoctrineSchemaSource(idx, &Schema{}, "file:///Plain.php", "<?php\nclass Plain {}\n")
 	if sym := idx.Lookup("App\\Entity\\User::$name"); sym == nil || sym.Type != "" {
 		t.Errorf("no mapping leaves $name as declared: %+v", sym)
 	}

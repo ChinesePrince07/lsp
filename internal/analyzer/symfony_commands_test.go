@@ -17,7 +17,7 @@ func TestDefinitionSymfonyCommandName(t *testing.T) {
 	idx := symbols.NewIndex()
 	ca := container.NewContainerAnalyzer(idx, "/project", "symfony")
 	a := NewAnalyzer(idx, ca)
-	commands := frameworksymfony.NewCommandIndex(phpparser.OnlyGrammar(token.Latest))
+	commands := frameworksymfony.NewCommandIndex(func(string) phpparser.GrammarRange { return phpparser.OnlyGrammar(token.Latest) })
 	const cmdURI = "file:///project/src/Command/SyncCommand.php"
 	commands.UpdateFile(cmdURI, "<?php\nnamespace App\\Command;\nuse Symfony\\Component\\Console\\Attribute\\AsCommand;\n#[AsCommand(name: 'app:sync')]\nclass SyncCommand {}\n")
 	a.SetSymfonyCommands(commands)
