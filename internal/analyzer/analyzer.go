@@ -1540,7 +1540,10 @@ func findWordEdits(line string, lineNum int, oldWord, newWord string) []protocol
 
 // --- Code actions ---
 
-// GetCodeActions returns available code actions for the given range.
+// GetCodeActions returns available code actions for the given range. It
+// builds only the kinds params.Context.Only asks for (all of them when it is
+// empty), and its callers don't filter the result again, so a new action must
+// check its kind with CodeActionKind.In before it is built.
 func (a *Analyzer) GetCodeActions(uri, source string, params protocol.CodeActionParams) []protocol.CodeAction {
 	actions := make([]protocol.CodeAction, 0)
 
