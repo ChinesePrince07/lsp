@@ -76,6 +76,7 @@ Setup for each editor is in [docs/editors.md](docs/editors.md), every setting is
 
 **Symfony**
 - Services from `services.yaml`, PHP config and autowiring, including `#[Autowire]` with `service:`, `param:` and `env:`.
+- Only the services of the environment your `.env` files select with `APP_ENV` (default `dev`): `when@<env>` blocks, `config/packages/<env>/`, `#[When]`, `#[WhenNot]` and `#[AsAlias(when: …)]`.
 - Routes from attributes and `config/routes.*`, console commands, and translation keys across YAML, PHP and XLIFF.
 
 ## PHP support

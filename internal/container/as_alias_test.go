@@ -69,18 +69,15 @@ func TestAsAliasWithoutAnIDUsesTheOnlyInterface(t *testing.T) {
 	}
 }
 
-func TestAsAliasWithATargetOrAnEnvironmentBindsNoPlainAlias(t *testing.T) {
+func TestAsAliasWithATargetBindsNoPlainAlias(t *testing.T) {
 	for name, tc := range map[string]struct {
 		attr string
 		want string
 	}{
-		"named target":       {"#[AsAlias(MailerInterface::class, target: 'smtp')]", ""},
-		"positional target":  {"#[AsAlias(MailerInterface::class, false, [], 'smtp')]", ""},
-		"null target":        {"#[AsAlias(MailerInterface::class, target: null)]", `App\Mail\SmtpMailer`},
-		"named when":         {"#[AsAlias(MailerInterface::class, when: 'test')]", ""},
-		"positional when":    {"#[AsAlias(MailerInterface::class, false, 'test')]", ""},
-		"when including dev": {"#[AsAlias(MailerInterface::class, when: ['dev', 'prod'])]", ""},
-		"no target or when":  {"#[AsAlias(MailerInterface::class, false)]", `App\Mail\SmtpMailer`},
+		"named target":      {"#[AsAlias(MailerInterface::class, target: 'smtp')]", ""},
+		"positional target": {"#[AsAlias(MailerInterface::class, false, [], 'smtp')]", ""},
+		"null target":       {"#[AsAlias(MailerInterface::class, target: null)]", `App\Mail\SmtpMailer`},
+		"no target":         {"#[AsAlias(MailerInterface::class, false)]", `App\Mail\SmtpMailer`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ca, _ := symfonyProject(t, map[string]string{

@@ -184,7 +184,11 @@ func (s *Server) handleInitialized(msg *jsonRPCMessage) {
 		s.republishOpenDocuments()
 	})
 	s.watchFiles()
-	s.goSafe("container.Analyze", s.workspace.Container.Analyze)
+	s.goSafe("container.Analyze", func() {
+		if err := s.workspace.Container.Analyze(); err != nil {
+			s.logger.Printf("container: %v", err)
+		}
+	})
 	s.goSafe("coverage.Refresh", s.coverage.Refresh)
 	if s.coverageNotifications {
 		s.goSafe("coverage.Watch", s.coverage.Watch)

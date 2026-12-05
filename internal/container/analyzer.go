@@ -29,13 +29,15 @@ type ServiceBinding struct {
 }
 
 type ContainerAnalyzer struct {
-	view      atomic.Pointer[bindingSet]
-	sourcesMu sync.Mutex
-	sources   map[string]source
-	seq       atomic.Uint64
-	index     *symbols.Index
-	rootPath  string
-	framework string
+	view           atomic.Pointer[bindingSet]
+	sourcesMu      sync.Mutex
+	sources        map[string]source
+	environment    string
+	environmentSeq uint64
+	seq            atomic.Uint64
+	index          *symbols.Index
+	rootPath       string
+	framework      string
 }
 
 func NewContainerAnalyzer(index *symbols.Index, rootPath, framework string) *ContainerAnalyzer {
@@ -341,9 +343,15 @@ var symfonyDefaults = []ServiceBinding{
 	{Abstract: "Twig\\Environment", Concrete: "Twig\\Environment", Singleton: true},
 }
 
-func parseSymfonyServicesYAML(path, content string) serviceDefinitions {
+func parseSymfonyServicesYAML(path, content string) []part {
+	type section struct {
+		when when
+		defs serviceDefinitions
+	}
 	var (
-		defs           serviceDefinitions
+		sections       = []section{{}}
+		at             = 0
+		childIndent    = -1
 		inServices     bool
 		servicesIndent = -1
 		serviceIndent  = -1
@@ -359,22 +367,33 @@ func parseSymfonyServicesYAML(path, content string) serviceDefinitions {
 
 		indent := leadingIndent(line)
 		key, isMapping := parseYAMLMappingKey(trimmed)
-		if !inServices {
-			if isMapping && key == "services" {
-				inServices = true
-				servicesIndent = indent
-				serviceIndent = -1
-			}
-			continue
-		}
-		if indent <= servicesIndent {
+		if inServices && indent <= servicesIndent {
 			inServices = false
 			current = -1
 			inTags = false
 			serviceIndent = -1
+		}
+		if !inServices {
+			switch {
+			case !isMapping:
+			case indent == 0:
+				key = normalizeYAMLScalar(key)
+				at = 0
+				if env, ok := strings.CutPrefix(key, "when@"); ok {
+					sections = append(sections, section{when: onlyIn(env)})
+					at = len(sections) - 1
+					childIndent = -1
+					continue
+				}
+				inServices, servicesIndent = key == "services", 0
+			case at != 0 && (childIndent == -1 || indent == childIndent):
+				childIndent = indent
+				inServices, servicesIndent = normalizeYAMLScalar(key) == "services", indent
+			}
 			continue
 		}
-		if isMapping && indent > servicesIndent && (serviceIndent == -1 || indent == serviceIndent) {
+		defs := &sections[at].defs
+		if isMapping && (serviceIndent == -1 || indent == serviceIndent) {
 			current = -1
 			inTags = false
 			if serviceIndent == -1 {
@@ -389,15 +408,15 @@ func parseSymfonyServicesYAML(path, content string) serviceDefinitions {
 			if target, ok := yamlServiceReference(yamlMappingValue(trimmed)); ok {
 				def.setAlias(target)
 			}
-			defs = append(defs, def)
-			current = len(defs) - 1
+			*defs = append(*defs, def)
+			current = len(*defs) - 1
 			continue
 		}
 		if current < 0 || indent <= currentIndent {
 			inTags = false
 			continue
 		}
-		def := &defs[current]
+		def := &(*defs)[current]
 
 		if inTags && strings.HasPrefix(trimmed, "-") {
 			def.tags = append(def.tags, normalizeYAMLScalar(strings.TrimSpace(strings.TrimPrefix(trimmed, "-"))))
@@ -426,10 +445,16 @@ func parseSymfonyServicesYAML(path, content string) serviceDefinitions {
 			}
 		}
 	}
-	return defs
+	parts := make([]part, 0, len(sections))
+	for _, s := range sections {
+		if len(s.defs) > 0 {
+			parts = append(parts, part{phase: phaseSymfonyServicesYAML, when: s.when, contribution: s.defs})
+		}
+	}
+	return parts
 }
 
-func (ca *ContainerAnalyzer) parseSymfonyPHPConfigFile(path, content string) serviceDefinitions {
+func (ca *ContainerAnalyzer) parseSymfonyPHPConfigFile(path, content string) []part {
 	var defs serviceDefinitions
 	calls := newConfigCalls(content, ca.index.GrammarOf(symbols.PathToURI(path)))
 	parameterBags := calls.parameterBags()
@@ -455,7 +480,10 @@ func (ca *ContainerAnalyzer) parseSymfonyPHPConfigFile(path, content string) ser
 		}
 		defs = append(defs, def)
 	}
-	return defs
+	if len(defs) == 0 {
+		return nil
+	}
+	return []part{{phase: phaseSymfonyServicesPHP, when: ca.symfonyConfigFileWhen(path).and(calls.configuratorWhen()), contribution: defs}}
 }
 
 type configCall struct {
@@ -565,83 +593,6 @@ func compactExpr(s string) string {
 		}
 		return r
 	}, s)
-}
-
-const asAliasFQN = `Symfony\Component\DependencyInjection\Attribute\AsAlias`
-
-func (ca *ContainerAnalyzer) parseSymfonyClasses(path string, content string) (attributeAliases, classBindings) {
-	uri := symbols.PathToURI(path)
-	calls := newConfigCalls(content, ca.index.GrammarOf(uri))
-	var bindings classBindings
-	for _, cls := range calls.file.Classes {
-		bindings = append(bindings, ServiceBinding{Abstract: cls.FullName, Concrete: cls.FullName, Singleton: true, Source: path, DefinitionURI: uri})
-		for _, iface := range calls.interfacesOf(cls) {
-			bindings = append(bindings, ServiceBinding{Abstract: iface, Concrete: cls.FullName, Singleton: true, Source: path, DefinitionURI: uri})
-		}
-	}
-	return calls.asAliases(path), bindings
-}
-
-func (c configCalls) interfacesOf(cls parser.ClassNode) []string {
-	interfaces := make([]string, len(cls.Implements))
-	for i, iface := range cls.Implements {
-		interfaces[i] = parser.ResolveImportedName(iface, c.file.Namespace, c.file.Uses, "class")
-	}
-	return interfaces
-}
-
-func (c configCalls) asAliases(path string) attributeAliases {
-	var aliases attributeAliases
-	ast.Walk(c.tree, func(n ast.Node) bool {
-		decl, ok := n.(*ast.ClassDecl)
-		if !ok || decl.Name == nil {
-			return true
-		}
-		cls := c.classAt(decl.Name.Start)
-		if cls == nil {
-			return true
-		}
-		for _, group := range decl.Attrs {
-			for _, attr := range group.Attrs {
-				if attr.Name == nil || !strings.EqualFold(cls.Namespace.ResolveClassName(c.text(attr.Name)), asAliasFQN) {
-					continue
-				}
-				if id := c.asAliasID(attr, cls); id != "" {
-					aliases = append(aliases, serviceDefinition{id: id, source: path, at: c.position(attr), class: cls.FullName, alias: cls.FullName})
-				}
-			}
-		}
-		return true
-	})
-	return aliases
-}
-
-func (c configCalls) asAliasID(attr *ast.Attribute, cls *parser.ClassNode) string {
-	if c.argument(attr.Args, "when", 2) != nil {
-		return ""
-	}
-	if target := c.argument(attr.Args, "target", 3); target != nil && !c.isNull(target) {
-		return ""
-	}
-	id := c.argument(attr.Args, "id", 0)
-	if id != nil && !c.isNull(id) {
-		return c.serviceName(id)
-	}
-	interfaces := c.interfacesOf(*cls)
-	if cls.Extends != "" || len(interfaces) != 1 {
-		return ""
-	}
-	return interfaces[0]
-}
-
-func (c configCalls) classAt(offset uint32) *parser.ClassNode {
-	line, col := c.lines.Position(offset)
-	for i := range c.file.Classes {
-		if cls := &c.file.Classes[i]; cls.StartLine == line && cls.StartCol == col {
-			return cls
-		}
-	}
-	return nil
 }
 
 func (c configCalls) argument(list *ast.ArgList, name string, position int) ast.Expr {

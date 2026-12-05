@@ -274,7 +274,7 @@ func TestSymfonyClassesInSrcAreBoundWithTheirInterfaces(t *testing.T) {
 
 func TestSymfonyClassesBindTheirImportedInterfaces(t *testing.T) {
 	ca := NewContainerAnalyzer(symbols.NewIndex(), "/tmp", "symfony")
-	set := applied(ca.parseSymfonyClasses("/app/src/Mailer.php", "<?php\nnamespace App;\nuse Vendor\\Contracts\\MailerInterface;\nclass Mailer implements MailerInterface, Local {}\n"))
+	set := appliedIn("dev", ca.parseSymfonyClasses("/app/src/Mailer.php", "<?php\nnamespace App;\nuse Vendor\\Contracts\\MailerInterface;\nclass Mailer implements MailerInterface, Local {}\n"))
 	for abstract, concrete := range map[string]string{`Vendor\Contracts\MailerInterface`: `App\Mailer`, `App\Local`: `App\Mailer`} {
 		if b := set.bindings[abstract]; b == nil || b.Concrete != concrete {
 			t.Errorf("%s: %+v", abstract, b)
@@ -333,7 +333,7 @@ class AppServiceProvider {
 
 func TestSymfonyPHPConfigFromTheTree(t *testing.T) {
 	ca := NewContainerAnalyzer(symbols.NewIndex(), "/tmp", "symfony")
-	set := applied(ca.parseSymfonyPHPConfigFile("/app/config/services.php", `<?php
+	set := appliedIn("dev", ca.parseSymfonyPHPConfigFile("/app/config/services.php", `<?php
 use App\Mailer;
 return static function ($c) {
     $s = $c->services();

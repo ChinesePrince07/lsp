@@ -21,6 +21,17 @@ func applied(contributions ...contribution) *bindingSet {
 	return set
 }
 
+func appliedIn(env string, parts []part) *bindingSet {
+	set := newBindingSet(nil)
+	for _, p := range parts {
+		if p.when.holds(env) {
+			p.contribution.apply(set)
+		}
+	}
+	set.resolveAliases()
+	return set
+}
+
 func seed(ca *ContainerAnalyzer, bindings ...ServiceBinding) {
 	current := ca.view.Load()
 	next := &bindingSet{bindings: maps.Clone(current.bindings), configured: maps.Clone(current.configured)}
@@ -247,7 +258,7 @@ func TestCompareWalkOrderMatchesTheDirectoryWalk(t *testing.T) {
 
 func TestSymfonyClassInTheGlobalNamespaceIsBoundByItsName(t *testing.T) {
 	ca := NewContainerAnalyzer(symbols.NewIndex(), "/tmp", "symfony")
-	set := applied(ca.parseSymfonyClasses("/app/src/Mailer.php", "<?php\nclass Mailer implements SendsMail {}\n"))
+	set := appliedIn("dev", ca.parseSymfonyClasses("/app/src/Mailer.php", "<?php\nclass Mailer implements SendsMail {}\n"))
 	for _, abstract := range []string{"Mailer", "SendsMail"} {
 		if b := set.bindings[abstract]; b == nil || b.Concrete != "Mailer" {
 			t.Errorf("%s: %+v", abstract, b)
@@ -272,7 +283,7 @@ func TestYAMLAndPHPConfigAliasesResolveAlike(t *testing.T) {
 }
 
 func TestYAMLShorthandAliasResolvesToItsTarget(t *testing.T) {
-	set := applied(parseSymfonyServicesYAML("/app/config/services.yaml", `services:
+	set := appliedIn("dev", parseSymfonyServicesYAML("/app/config/services.yaml", `services:
     App\Mailer:
         shared: false
     App\MailerInterface: '@App\Mailer' # default mailer
@@ -294,7 +305,7 @@ func TestYAMLShorthandAliasResolvesToItsTarget(t *testing.T) {
 }
 
 func TestSymfonyServicesYAMLReadsOnlyServiceDefinitions(t *testing.T) {
-	set := applied(parseSymfonyServicesYAML("/app/config/services.yaml", `parameters:
+	set := appliedIn("dev", parseSymfonyServicesYAML("/app/config/services.yaml", `parameters:
     locale: en
 services:
     _defaults:
@@ -372,7 +383,7 @@ func TestUpdateReportsAServicesConfigItCannotRead(t *testing.T) {
 }
 
 func TestOnlySymfonyWatchesItsServicesConfig(t *testing.T) {
-	if got := NewContainerAnalyzer(symbols.NewIndex(), "/app", "symfony").WatchGlobs(); !slices.Equal(got, []string{"**/config/services.yaml", "**/config/services.yml"}) {
+	if got := NewContainerAnalyzer(symbols.NewIndex(), "/app", "symfony").WatchGlobs(); !slices.Equal(got, []string{"**/config/services.yaml", "**/config/services.yml", "**/.env", "**/.env.*"}) {
 		t.Errorf("symfony watches %v", got)
 	}
 	if got := NewContainerAnalyzer(symbols.NewIndex(), "/app", "laravel").WatchGlobs(); got != nil {
@@ -392,7 +403,7 @@ func TestAStaleReadDoesNotReplaceANewerUpdate(t *testing.T) {
 	if err := ca.Update(path); err != nil {
 		t.Fatal(err)
 	}
-	ca.store(map[string]source{path: stale})
+	ca.store(stale.seq, nil, map[string]source{path: stale})
 	if ca.LookupBinding("reports") == nil || ca.LookupBinding("payments") != nil {
 		t.Errorf("bindings %v, want the newer update's", ca.GetBindings())
 	}
@@ -408,14 +419,14 @@ func TestAnalyzeKeepsAnUpdateThatFinishedWhileItRead(t *testing.T) {
 	if err := ca.Update(path); err != nil {
 		t.Fatal(err)
 	}
-	ca.storeAll(seq, found)
+	ca.storeAll(seq, "", found)
 	if ca.LookupBinding("reports") == nil || ca.LookupBinding("payments") != nil {
 		t.Errorf("bindings %v, want the update's", ca.GetBindings())
 	}
 }
 
 func TestAliasCyclesResolveTheSameEveryTime(t *testing.T) {
-	set := applied(parseSymfonyServicesYAML("/app/config/services.yaml", "services:\n    app.a:\n        alias: app.b\n    app.b:\n        alias: app.a\n    app.c:\n        alias: app.missing\n"))
+	set := appliedIn("dev", parseSymfonyServicesYAML("/app/config/services.yaml", "services:\n    app.a:\n        alias: app.b\n    app.b:\n        alias: app.a\n    app.c:\n        alias: app.missing\n"))
 	for id, concrete := range map[string]string{"app.a": "app.a", "app.b": "app.b", "app.c": "app.missing"} {
 		if b := set.bindings[id]; b == nil || b.Concrete != concrete {
 			t.Errorf("%s = %+v, want concrete %s", id, b, concrete)

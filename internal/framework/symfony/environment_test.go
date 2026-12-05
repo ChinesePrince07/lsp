@@ -8,6 +8,8 @@ import (
 	phpparser "github.com/Tusk-PHP/lsp/internal/php/parser"
 )
 
+func noGrammar(string) phpparser.GrammarRange { return phpparser.GrammarRange{} }
+
 func TestEnvironmentFollowsDotenvPrecedence(t *testing.T) {
 	for name, tc := range map[string]struct {
 		files map[string]string
@@ -36,7 +38,7 @@ func TestEnvironmentFollowsDotenvPrecedence(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			got, err := Environment(root, phpparser.GrammarRange{})
+			got, err := Environment(root, noGrammar)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -52,7 +54,7 @@ func TestEnvironmentReportsAnUnreadableDotenvFile(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(root, ".env"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Environment(root, phpparser.GrammarRange{}); err == nil {
+	if _, err := Environment(root, noGrammar); err == nil {
 		t.Error("a .env that can't be read is reported")
 	}
 }

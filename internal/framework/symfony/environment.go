@@ -12,6 +12,7 @@ import (
 	"github.com/Tusk-PHP/lsp/internal/parser"
 	"github.com/Tusk-PHP/lsp/internal/php/ast"
 	phpparser "github.com/Tusk-PHP/lsp/internal/php/parser"
+	"github.com/Tusk-PHP/lsp/internal/symbols"
 )
 
 const (
@@ -41,12 +42,12 @@ func IsDotenvFile(name string) bool {
 // process environment is the server's, not the application's, so it is not
 // consulted. The result is empty when the value can't be told, such as one
 // that refers to another variable.
-func Environment(root string, grammars phpparser.GrammarRange) (string, error) {
+func Environment(root string, grammarOf func(uri string) phpparser.GrammarRange) (string, error) {
 	base := filepath.Join(root, dotenvFile)
 	dumped, err := os.ReadFile(base + ".local.php")
 	switch {
 	case err == nil:
-		if env, ok := dumpedEnvironment(string(dumped), grammars); ok {
+		if env, ok := dumpedEnvironment(string(dumped), grammarOf(symbols.PathToURI(base+".local.php"))); ok {
 			return env, nil
 		}
 	case !errors.Is(err, fs.ErrNotExist):

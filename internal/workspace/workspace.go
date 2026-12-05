@@ -155,7 +155,9 @@ func (ws *Bootstrapped) Load(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	ws.Container.Analyze()
+	if err := ws.Container.Analyze(); err != nil {
+		ws.logf("container: %v", err)
+	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}

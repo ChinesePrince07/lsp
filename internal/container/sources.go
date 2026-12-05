@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	frameworksymfony "github.com/Tusk-PHP/lsp/internal/framework/symfony"
 	"github.com/Tusk-PHP/lsp/internal/symbols"
 	"github.com/Tusk-PHP/lsp/internal/textpos"
 )
@@ -29,6 +30,7 @@ type contribution interface {
 
 type part struct {
 	phase        sourcePhase
+	when         when
 	contribution contribution
 }
 
@@ -37,11 +39,26 @@ type source struct {
 	parts []part
 }
 
-// Analyze reads every file the container bindings come from and replaces
-// what the analyzer knows with what it found.
-func (ca *ContainerAnalyzer) Analyze() {
+// Analyze reads every file the container bindings come from, and the
+// environment they are built in, and replaces what the analyzer knows with
+// what it found. An environment that can't be read is reported, and only
+// what every environment registers is bound.
+func (ca *ContainerAnalyzer) Analyze() error {
 	seq := ca.seq.Add(1)
-	ca.storeAll(seq, ca.readAll(seq))
+	env, err := ca.readEnvironment()
+	ca.storeAll(seq, env, ca.readAll(seq))
+	return err
+}
+
+func (ca *ContainerAnalyzer) readEnvironment() (string, error) {
+	if ca.framework != "symfony" {
+		return "", nil
+	}
+	return frameworksymfony.Environment(ca.rootPath, ca.index.GrammarOf)
+}
+
+func (ca *ContainerAnalyzer) isDotenvFile(path string) bool {
+	return ca.framework == "symfony" && filepath.Dir(path) == filepath.Clean(ca.rootPath) && frameworksymfony.IsDotenvFile(filepath.Base(path))
 }
 
 func (ca *ContainerAnalyzer) readAll(seq uint64) map[string]source {
@@ -66,9 +83,10 @@ func (ca *ContainerAnalyzer) readAll(seq uint64) map[string]source {
 	return found
 }
 
-func (ca *ContainerAnalyzer) storeAll(seq uint64, found map[string]source) {
+func (ca *ContainerAnalyzer) storeAll(seq uint64, env string, found map[string]source) {
 	ca.sourcesMu.Lock()
 	defer ca.sourcesMu.Unlock()
+	ca.setEnvironment(seq, env)
 	for path, src := range ca.sources {
 		if _, ok := found[path]; !ok && src.seq < seq {
 			delete(ca.sources, path)
@@ -85,14 +103,24 @@ func (ca *ContainerAnalyzer) storeAll(seq uint64, found map[string]source) {
 
 // Update re-reads the given files after they changed on disk and replaces
 // only their contributions to the bindings, rebuilding the merged view once.
-// Files the bindings are not read from are ignored; a file that no longer
-// exists drops its contribution.
+// A changed dotenv file reads the environment again. Files the bindings are
+// not read from are ignored; a file that no longer exists drops its
+// contribution.
 func (ca *ContainerAnalyzer) Update(paths ...string) error {
 	seq := ca.seq.Add(1)
 	changed := make(map[string]source, len(paths))
+	var env *string
 	var errs []error
 	for _, path := range paths {
 		path = filepath.Clean(path)
+		if env == nil && ca.isDotenvFile(path) {
+			read, err := ca.readEnvironment()
+			if err != nil {
+				errs = append(errs, err)
+			}
+			env = &read
+			continue
+		}
 		phase, ok := ca.phaseOf(path)
 		if !ok {
 			continue
@@ -104,7 +132,7 @@ func (ca *ContainerAnalyzer) Update(paths ...string) error {
 		}
 		changed[path] = src
 	}
-	ca.store(changed)
+	ca.store(seq, env, changed)
 	return errors.Join(errs...)
 }
 
@@ -121,12 +149,15 @@ func (ca *ContainerAnalyzer) read(seq uint64, path string, phase sourcePhase) (s
 	return src, nil
 }
 
-func (ca *ContainerAnalyzer) store(changed map[string]source) {
-	if len(changed) == 0 {
+func (ca *ContainerAnalyzer) store(seq uint64, env *string, changed map[string]source) {
+	if len(changed) == 0 && env == nil {
 		return
 	}
 	ca.sourcesMu.Lock()
 	defer ca.sourcesMu.Unlock()
+	if env != nil {
+		ca.setEnvironment(seq, *env)
+	}
 	for path, src := range changed {
 		if current, ok := ca.sources[path]; ok && current.seq > src.seq {
 			continue
@@ -136,8 +167,16 @@ func (ca *ContainerAnalyzer) store(changed map[string]source) {
 	ca.view.Store(ca.rebuild())
 }
 
+func (ca *ContainerAnalyzer) setEnvironment(seq uint64, env string) {
+	if seq < ca.environmentSeq {
+		return
+	}
+	ca.environment, ca.environmentSeq = env, seq
+}
+
 // WatchGlobs returns the file watcher globs for sources the editor's PHP
-// globs don't cover: a Symfony project's services YAML files.
+// globs don't cover: a Symfony project's services YAML files and the dotenv
+// files its environment is read from.
 func (ca *ContainerAnalyzer) WatchGlobs() []string {
 	if ca.framework != "symfony" {
 		return nil
@@ -146,7 +185,7 @@ func (ca *ContainerAnalyzer) WatchGlobs() []string {
 	for i, name := range symfonyServicesYAMLFiles {
 		globs[i] = "**/config/" + name
 	}
-	return globs
+	return append(globs, frameworksymfony.DotenvGlobs()...)
 }
 
 func (ca *ContainerAnalyzer) sourceDirs() []string {
@@ -172,6 +211,21 @@ func (ca *ContainerAnalyzer) symfonySrcDir() string {
 }
 
 var symfonyServicesYAMLFiles = []string{"services.yaml", "services.yml"}
+
+func (ca *ContainerAnalyzer) symfonyConfigFileWhen(path string) when {
+	configDir := ca.symfonyConfigDir()
+	dir := filepath.Dir(path)
+	if filepath.Dir(dir) == filepath.Join(configDir, "packages") {
+		return onlyIn(filepath.Base(dir))
+	}
+	if dir != configDir {
+		return when{}
+	}
+	if env, ok := strings.CutPrefix(strings.TrimSuffix(filepath.Base(path), ".php"), "services_"); ok {
+		return onlyIn(env)
+	}
+	return when{}
+}
 
 func (ca *ContainerAnalyzer) phaseOf(path string) (sourcePhase, bool) {
 	php := filepath.Ext(path) == ".php"
@@ -202,14 +256,13 @@ func within(dir, path string) bool {
 func (ca *ContainerAnalyzer) parse(phase sourcePhase, path, content string) []part {
 	switch phase {
 	case phaseLaravelProvider:
-		return []part{{phase, ca.parseLaravelProvider(path, content)}}
+		return []part{{phase: phase, contribution: ca.parseLaravelProvider(path, content)}}
 	case phaseSymfonyServicesYAML:
-		return []part{{phase, parseSymfonyServicesYAML(path, content)}}
+		return parseSymfonyServicesYAML(path, content)
 	case phaseSymfonyServicesPHP:
-		return []part{{phase, ca.parseSymfonyPHPConfigFile(path, content)}}
+		return ca.parseSymfonyPHPConfigFile(path, content)
 	default:
-		aliases, classes := ca.parseSymfonyClasses(path, content)
-		return []part{{phaseSymfonyAttributeAlias, aliases}, {phase, classes}}
+		return ca.parseSymfonyClasses(path, content)
 	}
 }
 
@@ -222,10 +275,12 @@ func (ca *ContainerAnalyzer) rebuild() *bindingSet {
 	parts := make([]placed, 0, len(ca.sources))
 	for path, src := range ca.sources {
 		for _, p := range src.parts {
-			parts = append(parts, placed{path, p})
+			if p.when.holds(ca.environment) {
+				parts = append(parts, placed{path, p})
+			}
 		}
 	}
-	slices.SortFunc(parts, func(a, b placed) int {
+	slices.SortStableFunc(parts, func(a, b placed) int {
 		return cmp.Or(cmp.Compare(a.part.phase, b.part.phase), compareWalkOrder(a.path, b.path))
 	})
 	for _, p := range parts {
