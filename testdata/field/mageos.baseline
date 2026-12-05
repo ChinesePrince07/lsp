@@ -146,7 +146,6 @@ vendor/mage-os/framework/Setup/Declaration/Schema/Operations/DropElement.php	unu
 vendor/mage-os/framework/Setup/Declaration/Schema/Operations/ModifyTable.php	unused-import	Unused import 'Magento\Framework\Setup\Declaration\Schema\Db\DefinitionAggregator'
 vendor/mage-os/framework/Setup/Declaration/Schema/Operations/ModifyTable.php	unused-import	Unused import 'Magento\Framework\Setup\Declaration\Schema\Dto\Column'
 vendor/mage-os/framework/Setup/Patch/PatchReader.php	unused-import	Unused import 'Magento\Framework\Config\ReaderInterface'
-vendor/mage-os/framework/Stdlib/DateTime/DateTimeFormatter.php	unknown-member	Unknown member 'toDateTimeZone' on 'DateTimeZone'
 vendor/mage-os/framework/TestFramework/Unit/AbstractFactoryTestCase.php	unknown-class	Unknown class 'PHPUnit\Framework\TestCase'
 vendor/mage-os/framework/TestFramework/Unit/BaseTestCase.php	unknown-class	Unknown class 'PHPUnit\Framework\TestCase'
 vendor/mage-os/framework/TestFramework/Unit/Block/Adminhtml.php	unknown-class	Unknown class 'PHPUnit\Framework\TestCase'

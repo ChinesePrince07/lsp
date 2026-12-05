@@ -737,7 +737,6 @@ lib/internal/Magento/Framework/Setup/Declaration/Schema/Operations/DropElement.p
 lib/internal/Magento/Framework/Setup/Declaration/Schema/Operations/ModifyTable.php	unused-import	Unused import 'Magento\Framework\Setup\Declaration\Schema\Db\DefinitionAggregator'
 lib/internal/Magento/Framework/Setup/Declaration/Schema/Operations/ModifyTable.php	unused-import	Unused import 'Magento\Framework\Setup\Declaration\Schema\Dto\Column'
 lib/internal/Magento/Framework/Setup/Patch/PatchReader.php	unused-import	Unused import 'Magento\Framework\Config\ReaderInterface'
-lib/internal/Magento/Framework/Stdlib/DateTime/DateTimeFormatter.php	unknown-member	Unknown member 'toDateTimeZone' on 'DateTimeZone'
 lib/internal/Magento/Framework/Stomp/Bulk/Queue.php	deprecated	'getConnectionName' is deprecated: Connection name is just a config alias. It should not be used outside of loading config data.
 lib/internal/Magento/Framework/Stomp/Queue.php	deprecated	'getConnectionName' is deprecated: Connection name is just a config alias. It should not be used outside of loading config data.
 lib/internal/Magento/Framework/Stomp/Queue.php	deprecated	'readMessage' is deprecated: Method returns protocol-specific data. Use dequeue() method to read messages.
