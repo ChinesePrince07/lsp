@@ -4,14 +4,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Tusk-PHP/lsp/internal/php/ast"
-	"github.com/Tusk-PHP/lsp/internal/php/lexer"
+	"github.com/Tusk-PHP/lsp/internal/parser"
 	"github.com/Tusk-PHP/lsp/internal/php/token"
 	"github.com/Tusk-PHP/lsp/internal/protocol"
 )
 
-func wordRangeIn(source string, pos protocol.Position) protocol.Range {
-	return findWordRange(source, ast.NewLines(source), lexer.Lex(source, token.Latest), pos)
+func innermostSelection(source string, pos protocol.Position) protocol.Range {
+	return buildSelectionChains(source, parser.ParseTree(source, token.Latest), []protocol.Position{pos})[0].Range
 }
 
 func TestWordRangeCoversNonASCIINames(t *testing.T) {
@@ -19,9 +18,8 @@ func TestWordRangeCoversNonASCIINames(t *testing.T) {
 	for _, c := range []struct {
 		at, start, end int
 	}{{6, 5, 13}, {17, 16, 24}} {
-		rng := wordRangeIn(source, protocol.Position{Line: 1, Character: c.at})
-		if rng.Start.Character != c.start || rng.End.Character != c.end {
-			t.Errorf("word at %d: got %+v, want %d-%d", c.at, rng, c.start, c.end)
+		if got, want := innermostSelection(source, protocol.Position{Line: 1, Character: c.at}), selectionRng(1, c.start, 1, c.end); got != want {
+			t.Errorf("word at %d: got %+v, want %+v", c.at, got, want)
 		}
 	}
 }
@@ -47,13 +45,10 @@ func TestWordRangeInTextFollowsLetters(t *testing.T) {
 	} {
 		at := strings.Index(lines[c.line], c.cursor)
 		start := strings.Index(lines[c.line], c.label)
-		want := protocol.Range{
-			Start: protocol.Position{Line: c.line, Character: start},
-			End:   protocol.Position{Line: c.line, Character: start + len(c.label)},
-		}
+		want := selectionRng(c.line, start, c.line, start+len(c.label))
 		for _, ch := range []int{at, at + len(c.cursor)} {
-			if rng := wordRangeIn(src, protocol.Position{Line: c.line, Character: ch}); rng != want {
-				t.Errorf("line %d at %d (%q): got %+v, want %q %+v", c.line, ch, c.cursor, rng, c.label, want)
+			if got := innermostSelection(src, protocol.Position{Line: c.line, Character: ch}); got != want {
+				t.Errorf("line %d at %d (%q): got %+v, want %q %+v", c.line, ch, c.cursor, got, c.label, want)
 			}
 		}
 	}
@@ -61,8 +56,8 @@ func TestWordRangeInTextFollowsLetters(t *testing.T) {
 
 func TestWordRangeOutsideTokensIsEmpty(t *testing.T) {
 	for _, pos := range []protocol.Position{{Line: 0, Character: 0}, {Line: 2, Character: 3}, {Line: 2, Character: 11}} {
-		if rng := wordRangeIn("<b>\n<?php\n$a  =  'x'  ;\n", pos); rng.Start != pos || rng.End != pos {
-			t.Errorf("at %+v: got %+v, want an empty range", pos, rng)
+		if got := innermostSelection("<b>\n<?php\n$a  =  'x'  ;\n", pos); got.Start != pos || got.End != pos {
+			t.Errorf("at %+v: got %+v, want an empty range", pos, got)
 		}
 	}
 }
