@@ -1,7 +1,6 @@
 package models
 
 import (
-	"os"
 	"strings"
 	"unicode"
 
@@ -97,7 +96,7 @@ func injectEloquentStaticMethods(index *symbols.Index, model *symbols.Symbol) {
 }
 
 func analyzeModel(index *symbols.Index, model *symbols.Symbol) {
-	content, err := os.ReadFile(symbols.URIToPath(model.URI))
+	content, err := symbols.ReadURI(model.URI)
 	if err != nil {
 		return
 	}

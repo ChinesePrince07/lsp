@@ -50,7 +50,10 @@ func (s *Server) handleDidChangeWatchedFiles(msg *jsonRPCMessage) {
 	paths := make([]string, 0, len(params.Changes))
 	configChanged := false
 	for _, change := range params.Changes {
-		path := symbols.URIToPath(change.URI)
+		path, err := symbols.URIToPath(change.URI)
+		if err != nil {
+			continue
+		}
 		if filepath.Clean(path) == configPath {
 			configChanged = true
 			continue

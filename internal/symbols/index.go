@@ -1710,7 +1710,7 @@ func (idx *Index) GetFileSource(uri string) string {
 	if stored || !onDisk {
 		return entry.text
 	}
-	text, err := textpos.ReadText(URIToPath(uri))
+	text, err := ReadURIText(uri)
 	if err != nil {
 		return ""
 	}

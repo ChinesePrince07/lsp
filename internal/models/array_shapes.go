@@ -191,12 +191,7 @@ func (r *FrameworkArrayResolver) resolveFormRequestKeys(classFQN string) []types
 	members := r.index.GetClassMembers(classFQN)
 	for _, m := range members {
 		if m.Name == "rules" && m.Kind == symbols.KindMethod {
-			// Read the source file and find rules() return array
-			if m.URI == "" || m.URI == "builtin" {
-				continue
-			}
-			path := symbols.URIToPath(m.URI)
-			content, err := os.ReadFile(path)
+			content, err := symbols.ReadURI(m.URI)
 			if err != nil {
 				continue
 			}

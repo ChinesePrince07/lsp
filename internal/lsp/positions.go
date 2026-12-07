@@ -5,8 +5,6 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/Tusk-PHP/lsp/internal/textpos"
-
 	"github.com/Tusk-PHP/lsp/internal/document"
 	"github.com/Tusk-PHP/lsp/internal/protocol"
 	"github.com/Tusk-PHP/lsp/internal/symbols"
@@ -37,7 +35,7 @@ func (s *Server) positionText(uri string) (string, bool) {
 	if source := s.index.GetFileSource(uri); source != "" {
 		return source, true
 	}
-	content, err := textpos.ReadText(symbols.URIToPath(uri))
+	content, err := symbols.ReadURIText(uri)
 	if err != nil {
 		return "", false
 	}

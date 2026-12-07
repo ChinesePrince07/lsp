@@ -1,7 +1,6 @@
 package models
 
 import (
-	"os"
 	"sort"
 	"strings"
 
@@ -87,7 +86,7 @@ func laravelRelations(index *symbols.Index) []Relation {
 }
 
 func extractEloquentRelations(model *symbols.Symbol, grammars phpparser.GrammarRange) []Relation {
-	content, err := os.ReadFile(symbols.URIToPath(model.URI))
+	content, err := symbols.ReadURI(model.URI)
 	if err != nil {
 		return nil
 	}
@@ -128,7 +127,7 @@ func symfonyEntities(index *symbols.Index) []indexedEntity {
 	seen := make(map[string]bool)
 	var result []indexedEntity
 	for _, uri := range index.GetAllFileURIs() {
-		raw, err := os.ReadFile(symbols.URIToPath(uri))
+		raw, err := symbols.ReadURI(uri)
 		if err != nil {
 			continue
 		}
