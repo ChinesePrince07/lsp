@@ -7,6 +7,8 @@ import (
 	"github.com/Tusk-PHP/lsp/internal/document"
 	"github.com/Tusk-PHP/lsp/internal/parser"
 	"github.com/Tusk-PHP/lsp/internal/php/ast"
+	"github.com/Tusk-PHP/lsp/internal/php/lexer"
+	"github.com/Tusk-PHP/lsp/internal/php/token"
 	"github.com/Tusk-PHP/lsp/internal/protocol"
 	sourcectx "github.com/Tusk-PHP/lsp/internal/source"
 )
@@ -50,6 +52,24 @@ var SemanticTokensLegend = protocol.SemanticTokensLegend{
 	TokenModifiers: []string{"declaration", "static", "readonly", "deprecated"},
 }
 
+var lexedSemanticTypes = func() map[token.Kind]uint32 {
+	types := map[token.Kind]uint32{
+		token.ConstantString: semTokString, token.DoubleQuote: semTokString, token.StartHeredoc: semTokString, token.Backtick: semTokString,
+		token.IntegerLiteral: semTokNumber, token.FloatLiteral: semTokNumber,
+		token.Comment: semTokComment, token.DocComment: semTokComment,
+		token.Variable: semTokVariable,
+	}
+	for _, kind := range []token.Kind{
+		token.Public, token.Protected, token.Private, token.PublicSet, token.ProtectedSet, token.PrivateSet,
+		token.Static, token.Abstract, token.Final, token.Readonly, token.Return, token.New,
+		token.Class, token.Interface, token.Trait, token.Enum, token.Function, token.Fn, token.Namespace,
+		token.Use, token.Extends, token.Implements, token.Const, token.Var,
+	} {
+		types[kind] = semTokKeyword
+	}
+	return types
+}()
+
 type semToken struct {
 	line      int
 	startChar int
@@ -69,12 +89,12 @@ func (s *Server) handleSemanticTokensFull(msg *jsonRPCMessage) {
 	pr := parser.New().Parse(source)
 
 	tree, _ := sourcectx.IndexedTree(s.index, uri, source)
-	data := buildSemanticTokens(pr, document.NewColumns(source, s.encoding), namespaceDeclarationTokens(source, tree))
+	data := buildSemanticTokens(pr, source, document.NewColumns(source, s.encoding), namespaceDeclarationTokens(source, tree))
 	s.sendResponse(msg.ID, protocol.SemanticTokens{Data: data})
 }
 
 // buildSemanticTokens builds the LSP relative-encoded semantic token data from a ParseResult.
-func buildSemanticTokens(pr *parser.ParseResult, cols *document.Columns, namespaces []semToken) []uint32 {
+func buildSemanticTokens(pr *parser.ParseResult, source string, cols *document.Columns, namespaces []semToken) []uint32 {
 	var tokens []semToken
 
 	// Track ranges already covered by declaration tokens to avoid duplicates.
@@ -83,84 +103,7 @@ func buildSemanticTokens(pr *parser.ParseResult, cols *document.Columns, namespa
 	}
 	covered := make(map[coveredKey]bool)
 
-	// -- Walk pr.Tokens for raw token types --
-	pendingAttr := false
-	for i, tok := range pr.Tokens {
-		switch tok.Kind {
-		case parser.TokenPublic, parser.TokenProtected, parser.TokenPrivate,
-			parser.TokenStatic, parser.TokenAbstract, parser.TokenFinal,
-			parser.TokenReadonly, parser.TokenReturn, parser.TokenNew,
-			parser.TokenClass, parser.TokenInterface, parser.TokenTrait,
-			parser.TokenEnum, parser.TokenFunction, parser.TokenNamespace,
-			parser.TokenUse, parser.TokenExtends, parser.TokenImplements,
-			parser.TokenConst, parser.TokenVar:
-			tokens = append(tokens, semToken{
-				line:      tok.Line,
-				startChar: tok.Column,
-				length:    len(tok.Value),
-				tokenType: semTokKeyword,
-			})
-			pendingAttr = false
-		case parser.TokenString:
-			tokens = append(tokens, semToken{
-				line:      tok.Line,
-				startChar: tok.Column,
-				length:    len(tok.Value),
-				tokenType: semTokString,
-			})
-			pendingAttr = false
-		case parser.TokenStringLiteral:
-			tokens = append(tokens, semToken{
-				line:      tok.Line,
-				startChar: tok.Column,
-				length:    len(tok.Value),
-				tokenType: semTokString,
-			})
-			pendingAttr = false
-		case parser.TokenNumber:
-			tokens = append(tokens, semToken{
-				line:      tok.Line,
-				startChar: tok.Column,
-				length:    len(tok.Value),
-				tokenType: semTokNumber,
-			})
-			pendingAttr = false
-		case parser.TokenComment, parser.TokenDocComment:
-			tokens = append(tokens, semToken{
-				line:      tok.Line,
-				startChar: tok.Column,
-				length:    len(tok.Value),
-				tokenType: semTokComment,
-			})
-			pendingAttr = false
-		case parser.TokenVariable:
-			tokens = append(tokens, semToken{
-				line:      tok.Line,
-				startChar: tok.Column,
-				length:    len(tok.Value),
-				tokenType: semTokVariable,
-			})
-			pendingAttr = false
-		case parser.TokenHash:
-			// PHP 8 attribute opener `#[Attr]`: only a hash directly followed
-			// by '[' starts an attribute group.
-			pendingAttr = i+1 < len(pr.Tokens) && pr.Tokens[i+1].Kind == parser.TokenOpenBracket
-		case parser.TokenOpenBracket:
-			// Preserve a pending attribute across the '[' of `#[`.
-		case parser.TokenIdentifier:
-			if pendingAttr {
-				tokens = append(tokens, semToken{
-					line:      tok.Line,
-					startChar: tok.Column,
-					length:    len(tok.Value),
-					tokenType: semTokDecorator,
-				})
-				pendingAttr = false
-			}
-		default:
-			pendingAttr = false
-		}
-	}
+	tokens = append(tokens, lexedSemanticTokens(source)...)
 
 	// -- Walk declarations for typed tokens --
 
@@ -423,6 +366,41 @@ func buildSemanticTokens(pr *parser.ParseResult, cols *document.Columns, namespa
 	}
 
 	return result
+}
+
+func lexedSemanticTokens(source string) []semToken {
+	lines := ast.NewLines(source)
+	all := lexer.Lex(source, token.Latest)
+	add := func(out []semToken, tok lexer.Token, tokenType, modifiers uint32) []semToken {
+		line, col := lines.Position(tok.Start)
+		return append(out, semToken{line: line, startChar: col, length: int(tok.End - tok.Start), tokenType: tokenType, modifiers: modifiers})
+	}
+	out := make([]semToken, 0, len(all)/4)
+	prev := token.Invalid
+	for i := 0; i < len(all); i++ {
+		tok := all[i]
+		if tok.Kind == token.Whitespace {
+			continue
+		}
+		if lexer.OpensLiteral(tok.Kind) {
+			i = lexer.LiteralEnd(all, i)
+			tok.End = all[i].End
+		}
+		if tokenType, ok := lexedSemanticTypes[tok.Kind]; ok {
+			out = add(out, tok, tokenType, 0)
+		}
+		if prev == token.Attribute && isAttributeName(tok.Kind) {
+			out = add(out, tok, semTokDecorator, 0)
+		}
+		if !tok.Kind.IsTrivia() {
+			prev = tok.Kind
+		}
+	}
+	return out
+}
+
+func isAttributeName(kind token.Kind) bool {
+	return kind == token.Identifier || kind == token.NameQualified || kind == token.NameFullyQualified
 }
 
 // findPropCol finds the column of a property name (including the $ sigil) on the given line.
