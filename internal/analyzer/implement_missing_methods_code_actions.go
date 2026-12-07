@@ -271,7 +271,7 @@ func renderImplementMissingMethod(member *symbols.Symbol, indent string, file *p
 		if i > 0 {
 			b.WriteString(", ")
 		}
-		typ, ok := declarableType(param.Type, file, php)
+		typ, ok := declarableType(param.Type, file, php, member.ParentFQN)
 		if !ok {
 			return "", false
 		}
@@ -292,7 +292,7 @@ func renderImplementMissingMethod(member *symbols.Symbol, indent string, file *p
 		}
 	}
 	b.WriteByte(')')
-	typ, ok := declarableType(member.ReturnType, file, php)
+	typ, ok := declarableType(member.ReturnType, file, php, "")
 	if !ok {
 		return "", false
 	}
@@ -317,12 +317,12 @@ func declarableOn(member *symbols.Symbol, oldest token.Version) token.Version {
 	return oldest
 }
 
-func declarableType(raw string, file *parser.FileNode, php token.Version) (string, bool) {
+func declarableType(raw string, file *parser.FileNode, php token.Version, self string) (string, bool) {
 	if raw == "" {
 		return "", true
 	}
 	expr := types.ParseTypeExpr(raw)
-	typ, ok := nativeTypeDeclaration(expr, file)
+	typ, ok := nativeTypeDeclaration(expr, file, self)
 	if !ok {
 		return "", false
 	}
@@ -357,7 +357,7 @@ func nativeTypeSince(expr types.TypeExpr) token.Version {
 	return since
 }
 
-func nativeTypeDeclaration(expr types.TypeExpr, file *parser.FileNode) (string, bool) {
+func nativeTypeDeclaration(expr types.TypeExpr, file *parser.FileNode, self string) (string, bool) {
 	var out string
 	switch expr.Kind {
 	case types.TypeKindNamed:
@@ -365,7 +365,10 @@ func nativeTypeDeclaration(expr types.TypeExpr, file *parser.FileNode) (string, 
 			return "", false
 		}
 		out = expr.Name
-		if !symbols.IsPHPBuiltinType(out) {
+		switch {
+		case self != "" && strings.EqualFold(out, "self"):
+			out = classNameIn(self, file)
+		case !symbols.IsPHPBuiltinType(out):
 			out = classNameIn(out, file)
 		}
 	case types.TypeKindUnion, types.TypeKindIntersection:
@@ -375,7 +378,7 @@ func nativeTypeDeclaration(expr types.TypeExpr, file *parser.FileNode) (string, 
 		}
 		parts := make([]string, len(expr.Types))
 		for i, part := range expr.Types {
-			rendered, ok := nativeTypeDeclaration(part, file)
+			rendered, ok := nativeTypeDeclaration(part, file, self)
 			if !ok {
 				return "", false
 			}

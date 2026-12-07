@@ -491,3 +491,28 @@ func TestRenderImplementMissingMethodRefusesTypesPHPCannotDeclare(t *testing.T) 
 		}
 	}
 }
+
+func TestGetCodeActionsImplementMissingMethodsWritesASelfParameterAsItsDeclaringType(t *testing.T) {
+	source := "<?php\nnamespace App;\n\nclass Money extends \\Lib\\Value implements \\Lib\\Comparable {\n}\n"
+	text := implementMissingMethodsText(t, map[string]string{
+		"file:///test.php": source,
+		"file:///lib.php": `<?php
+namespace Lib;
+
+interface Comparable {
+    public function compare(self $other, ?self $fallback = null): self;
+}
+abstract class Value {
+    abstract public function equals(self|int $other): bool;
+}
+`,
+	}, "file:///test.php", 3)
+	for _, want := range []string{
+		"public function compare(\\Lib\\Comparable $other, ?\\Lib\\Comparable $fallback = null): self\n",
+		"public function equals(\\Lib\\Value|int $other): bool\n",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing %q in:\n%s", want, text)
+		}
+	}
+}
