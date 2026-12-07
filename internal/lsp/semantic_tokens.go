@@ -1,11 +1,10 @@
 package lsp
 
 import (
-	"sort"
-	"strings"
+	"cmp"
+	"slices"
 
 	"github.com/Tusk-PHP/lsp/internal/document"
-	"github.com/Tusk-PHP/lsp/internal/parser"
 	"github.com/Tusk-PHP/lsp/internal/php/ast"
 	"github.com/Tusk-PHP/lsp/internal/php/lexer"
 	"github.com/Tusk-PHP/lsp/internal/php/token"
@@ -52,23 +51,24 @@ var SemanticTokensLegend = protocol.SemanticTokensLegend{
 	TokenModifiers: []string{"declaration", "static", "readonly", "deprecated"},
 }
 
-var lexedSemanticTypes = func() map[token.Kind]uint32 {
-	types := map[token.Kind]uint32{
-		token.ConstantString: semTokString, token.DoubleQuote: semTokString, token.StartHeredoc: semTokString, token.Backtick: semTokString,
-		token.IntegerLiteral: semTokNumber, token.FloatLiteral: semTokNumber,
-		token.Comment: semTokComment, token.DocComment: semTokComment,
-		token.Variable: semTokVariable,
-	}
-	for _, kind := range []token.Kind{
-		token.Public, token.Protected, token.Private, token.PublicSet, token.ProtectedSet, token.PrivateSet,
+func lexedSemanticType(kind token.Kind) (uint32, bool) {
+	switch kind {
+	case token.ConstantString, token.DoubleQuote, token.StartHeredoc, token.Backtick:
+		return semTokString, true
+	case token.IntegerLiteral, token.FloatLiteral:
+		return semTokNumber, true
+	case token.Comment, token.DocComment:
+		return semTokComment, true
+	case token.Variable:
+		return semTokVariable, true
+	case token.Public, token.Protected, token.Private, token.PublicSet, token.ProtectedSet, token.PrivateSet,
 		token.Static, token.Abstract, token.Final, token.Readonly, token.Return, token.New,
 		token.Class, token.Interface, token.Trait, token.Enum, token.Function, token.Fn, token.Namespace,
-		token.Use, token.Extends, token.Implements, token.Const, token.Var,
-	} {
-		types[kind] = semTokKeyword
+		token.Use, token.Extends, token.Implements, token.Const, token.Var:
+		return semTokKeyword, true
 	}
-	return types
-}()
+	return 0, false
+}
 
 type semToken struct {
 	line      int
@@ -76,6 +76,18 @@ type semToken struct {
 	length    int
 	tokenType uint32
 	modifiers uint32
+}
+
+var declaredSemanticTypes = [...]uint32{
+	declaredClass:     semTokClass,
+	declaredInterface: semTokInterface,
+	declaredTrait:     semTokClass,
+	declaredEnum:      semTokEnum,
+	declaredEnumCase:  semTokEnumMember,
+	declaredMethod:    semTokMethod,
+	declaredFunction:  semTokFunction,
+	declaredProperty:  semTokProperty,
+	declaredParameter: semTokParameter,
 }
 
 func (s *Server) handleSemanticTokensFull(msg *jsonRPCMessage) {
@@ -86,263 +98,44 @@ func (s *Server) handleSemanticTokensFull(msg *jsonRPCMessage) {
 
 	uri := params.TextDocument.URI
 	source := s.getDocument(uri)
-	pr := parser.New().Parse(source)
-
 	tree, _ := sourcectx.IndexedTree(s.index, uri, source)
-	data := buildSemanticTokens(pr, source, document.NewColumns(source, s.encoding), namespaceDeclarationTokens(source, tree))
+	data := buildSemanticTokens(source, tree, document.NewColumns(source, s.encoding))
 	s.sendResponse(msg.ID, protocol.SemanticTokens{Data: data})
 }
 
-// buildSemanticTokens builds the LSP relative-encoded semantic token data from a ParseResult.
-func buildSemanticTokens(pr *parser.ParseResult, source string, cols *document.Columns, namespaces []semToken) []uint32 {
-	var tokens []semToken
-
-	// Track ranges already covered by declaration tokens to avoid duplicates.
-	type coveredKey struct {
-		line, start, end int
-	}
-	covered := make(map[coveredKey]bool)
-
-	tokens = append(tokens, lexedSemanticTokens(source)...)
-
-	// -- Walk declarations for typed tokens --
-
-	// Helper: find column of identifier after a keyword on a given line
-	findIdentCol := func(line int, after string) int {
-		if line >= len(pr.Lines) {
-			return 0
+func buildSemanticTokens(source string, file *ast.File, cols *document.Columns) []uint32 {
+	lines := ast.NewLines(source)
+	tokens := lexedSemanticTokens(lines, lexer.Lex(source, token.Latest))
+	tokens = appendNamespaceDeclarations(tokens, source, lines, file)
+	for _, d := range declarationsOf(source, file) {
+		mods := uint32(semModDeclaration)
+		if d.static {
+			mods |= semModStatic
 		}
-		ln := pr.Lines[line]
-		idx := strings.Index(ln, after)
-		if idx < 0 {
-			return 0
-		}
-		// Skip past the keyword
-		pos := idx + len(after)
-		// Skip whitespace
-		for pos < len(ln) && (ln[pos] == ' ' || ln[pos] == '\t') {
-			pos++
-		}
-		return pos
+		tokens = appendSemToken(tokens, lines, d.name, declaredSemanticTypes[d.kind], mods)
 	}
 
-	for _, t := range namespaces {
-		covered[coveredKey{t.line, t.startChar, t.startChar + t.length}] = true
-		tokens = append(tokens, t)
-	}
-
-	// Classes
-	for _, cls := range pr.Classes {
-		col := findIdentCol(cls.Line, "class")
-		t := semToken{
-			line:      cls.Line,
-			startChar: col,
-			length:    len(cls.Name),
-			tokenType: semTokClass,
-			modifiers: semModDeclaration,
-		}
-		covered[coveredKey{t.line, t.startChar, t.startChar + t.length}] = true
-		tokens = append(tokens, t)
-
-		for _, m := range cls.Methods {
-			mods := uint32(semModDeclaration)
-			if m.IsStatic {
-				mods |= semModStatic
-			}
-			col := findIdentCol(m.Line, "function")
-			mt := semToken{
-				line:      m.Line,
-				startChar: col,
-				length:    len(m.Name),
-				tokenType: semTokMethod,
-				modifiers: mods,
-			}
-			covered[coveredKey{mt.line, mt.startChar, mt.startChar + mt.length}] = true
-			tokens = append(tokens, mt)
-		}
-
-		for _, prop := range cls.Properties {
-			col := findPropCol(pr, prop.Line, prop.Name)
-			if col >= 0 {
-				pt := semToken{
-					line:      prop.Line,
-					startChar: col,
-					length:    len(prop.Name),
-					tokenType: semTokProperty,
-					modifiers: semModDeclaration,
-				}
-				covered[coveredKey{pt.line, pt.startChar, pt.startChar + pt.length}] = true
-				tokens = append(tokens, pt)
-			}
-		}
-	}
-
-	// Interfaces
-	for _, iface := range pr.Interfaces {
-		col := findIdentCol(iface.Line, "interface")
-		t := semToken{
-			line:      iface.Line,
-			startChar: col,
-			length:    len(iface.Name),
-			tokenType: semTokInterface,
-			modifiers: semModDeclaration,
-		}
-		covered[coveredKey{t.line, t.startChar, t.startChar + t.length}] = true
-		tokens = append(tokens, t)
-
-		for _, m := range iface.Methods {
-			col := findIdentCol(m.Line, "function")
-			mt := semToken{
-				line:      m.Line,
-				startChar: col,
-				length:    len(m.Name),
-				tokenType: semTokMethod,
-				modifiers: semModDeclaration,
-			}
-			covered[coveredKey{mt.line, mt.startChar, mt.startChar + mt.length}] = true
-			tokens = append(tokens, mt)
-		}
-	}
-
-	// Traits
-	for _, trait := range pr.Traits {
-		col := findIdentCol(trait.Line, "trait")
-		t := semToken{
-			line:      trait.Line,
-			startChar: col,
-			length:    len(trait.Name),
-			tokenType: semTokClass, // Traits use class token type
-			modifiers: semModDeclaration,
-		}
-		covered[coveredKey{t.line, t.startChar, t.startChar + t.length}] = true
-		tokens = append(tokens, t)
-
-		for _, m := range trait.Methods {
-			mods := uint32(semModDeclaration)
-			if m.IsStatic {
-				mods |= semModStatic
-			}
-			col := findIdentCol(m.Line, "function")
-			mt := semToken{
-				line:      m.Line,
-				startChar: col,
-				length:    len(m.Name),
-				tokenType: semTokMethod,
-				modifiers: mods,
-			}
-			covered[coveredKey{mt.line, mt.startChar, mt.startChar + mt.length}] = true
-			tokens = append(tokens, mt)
-		}
-	}
-
-	// Enums
-	for _, e := range pr.Enums {
-		col := findIdentCol(e.Line, "enum")
-		t := semToken{
-			line:      e.Line,
-			startChar: col,
-			length:    len(e.Name),
-			tokenType: semTokEnum,
-			modifiers: semModDeclaration,
-		}
-		covered[coveredKey{t.line, t.startChar, t.startChar + t.length}] = true
-		tokens = append(tokens, t)
-
-		for _, c := range e.Cases {
-			col := findIdentCol(c.Line, "case")
-			ct := semToken{
-				line:      c.Line,
-				startChar: col,
-				length:    len(c.Name),
-				tokenType: semTokEnumMember,
-				modifiers: semModDeclaration,
-			}
-			covered[coveredKey{ct.line, ct.startChar, ct.startChar + ct.length}] = true
-			tokens = append(tokens, ct)
-		}
-
-		for _, m := range e.Methods {
-			col := findIdentCol(m.Line, "function")
-			mt := semToken{
-				line:      m.Line,
-				startChar: col,
-				length:    len(m.Name),
-				tokenType: semTokMethod,
-				modifiers: semModDeclaration,
-			}
-			covered[coveredKey{mt.line, mt.startChar, mt.startChar + mt.length}] = true
-			tokens = append(tokens, mt)
-		}
-	}
-
-	// Functions
-	for _, fn := range pr.Functions {
-		col := findIdentCol(fn.Line, "function")
-		ft := semToken{
-			line:      fn.Line,
-			startChar: col,
-			length:    len(fn.Name),
-			tokenType: semTokFunction,
-			modifiers: semModDeclaration,
-		}
-		covered[coveredKey{ft.line, ft.startChar, ft.startChar + ft.length}] = true
-		tokens = append(tokens, ft)
-
-		for _, param := range fn.Params {
-			name := param.Name
-			// Find param on function line or nearby
-			col := findParamCol(pr, fn.Line, fn.EndLine, name)
-			if col >= 0 {
-				pt := semToken{
-					line:      fn.Line,
-					startChar: col,
-					length:    len(name),
-					tokenType: semTokParameter,
-					modifiers: semModDeclaration,
-				}
-				covered[coveredKey{pt.line, pt.startChar, pt.startChar + pt.length}] = true
-				tokens = append(tokens, pt)
-			}
-		}
-	}
-
-	// Sort by (line, startChar) ascending
-	sort.Slice(tokens, func(i, j int) bool {
-		if tokens[i].line != tokens[j].line {
-			return tokens[i].line < tokens[j].line
-		}
-		return tokens[i].startChar < tokens[j].startChar
+	slices.SortFunc(tokens, func(a, b semToken) int {
+		return cmp.Or(cmp.Compare(a.line, b.line), cmp.Compare(a.startChar, b.startChar))
 	})
 
-	// Deduplicate: skip tokens that overlap with the previous token on the same line
-	deduped := make([]semToken, 0, len(tokens))
-	prevLine := -1
-	prevEnd := -1
+	deduped := tokens[:0]
+	prevLine, prevEnd := -1, -1
 	for _, tok := range tokens {
 		if tok.length <= 0 {
 			continue
 		}
-		end := tok.startChar + tok.length
 		if tok.line == prevLine && tok.startChar < prevEnd {
-			// Overlapping token on same line — skip duplicates, prefer declaration tokens
-			// Remove the last added if the new one is a declaration and the old isn't
-			if len(deduped) > 0 {
-				last := deduped[len(deduped)-1]
-				if last.line == tok.line && last.startChar == tok.startChar {
-					// Same start: prefer declaration
-					if tok.modifiers&semModDeclaration != 0 && last.modifiers&semModDeclaration == 0 {
-						deduped[len(deduped)-1] = tok
-					}
-				}
+			last := &deduped[len(deduped)-1]
+			if last.startChar == tok.startChar && tok.modifiers&semModDeclaration != 0 && last.modifiers&semModDeclaration == 0 {
+				*last = tok
 			}
 			continue
 		}
 		deduped = append(deduped, tok)
-		prevLine = tok.line
-		prevEnd = end
+		prevLine, prevEnd = tok.line, tok.startChar+tok.length
 	}
 
-	// Encode with relative delta encoding
 	result := make([]uint32, 0, len(deduped)*5)
 	prevEncLine := 0
 	prevEncStart := 0
@@ -368,13 +161,24 @@ func buildSemanticTokens(pr *parser.ParseResult, source string, cols *document.C
 	return result
 }
 
-func lexedSemanticTokens(source string) []semToken {
-	lines := ast.NewLines(source)
-	all := lexer.Lex(source, token.Latest)
-	add := func(out []semToken, tok lexer.Token, tokenType, modifiers uint32) []semToken {
-		line, col := lines.Position(tok.Start)
-		return append(out, semToken{line: line, startChar: col, length: int(tok.End - tok.Start), tokenType: tokenType, modifiers: modifiers})
+func appendSemToken(out []semToken, lines ast.Lines, span ast.Span, tokenType, modifiers uint32) []semToken {
+	line, col := lines.Position(span.Start)
+	return append(out, semToken{line: line, startChar: col, length: int(span.End - span.Start), tokenType: tokenType, modifiers: modifiers})
+}
+
+func appendNamespaceDeclarations(out []semToken, source string, lines ast.Lines, file *ast.File) []semToken {
+	for _, stmt := range file.Stmts {
+		ns, ok := stmt.(*ast.Namespace)
+		if !ok || ns.Name == nil {
+			continue
+		}
+		last := ast.Span{Start: ns.Name.End - uint32(len(lexer.LastSegment(ns.Name.Text(source)))), End: ns.Name.End}
+		out = appendSemToken(out, lines, last, semTokNamespace, semModDeclaration)
 	}
+	return out
+}
+
+func lexedSemanticTokens(lines ast.Lines, all []lexer.Token) []semToken {
 	out := make([]semToken, 0, len(all)/4)
 	prev := token.Invalid
 	for i := 0; i < len(all); i++ {
@@ -382,15 +186,16 @@ func lexedSemanticTokens(source string) []semToken {
 		if tok.Kind == token.Whitespace {
 			continue
 		}
+		span := ast.Span{Start: tok.Start, End: tok.End}
 		if lexer.OpensLiteral(tok.Kind) {
 			i = lexer.LiteralEnd(all, i)
-			tok.End = all[i].End
+			span.End = all[i].End
 		}
-		if tokenType, ok := lexedSemanticTypes[tok.Kind]; ok {
-			out = add(out, tok, tokenType, 0)
+		if tokenType, ok := lexedSemanticType(tok.Kind); ok {
+			out = appendSemToken(out, lines, span, tokenType, 0)
 		}
 		if prev == token.Attribute && isAttributeName(tok.Kind) {
-			out = add(out, tok, semTokDecorator, 0)
+			out = appendSemToken(out, lines, span, semTokDecorator, 0)
 		}
 		if !tok.Kind.IsTrivia() {
 			prev = tok.Kind
@@ -401,48 +206,4 @@ func lexedSemanticTokens(source string) []semToken {
 
 func isAttributeName(kind token.Kind) bool {
 	return kind == token.Identifier || kind == token.NameQualified || kind == token.NameFullyQualified
-}
-
-// findPropCol finds the column of a property name (including the $ sigil) on the given line.
-func findPropCol(pr *parser.ParseResult, line int, name string) int {
-	if line >= len(pr.Lines) {
-		return -1
-	}
-	ln := pr.Lines[line]
-	// Property names include $ in the source
-	search := "$" + strings.TrimPrefix(name, "$")
-	idx := strings.Index(ln, search)
-	if idx < 0 {
-		return -1
-	}
-	return idx
-}
-
-// findParamCol finds the column of a parameter name in the function signature lines.
-func findParamCol(pr *parser.ParseResult, startLine, endLine int, name string) int {
-	search := "$" + strings.TrimPrefix(name, "$")
-	for l := startLine; l <= startLine && l < len(pr.Lines); l++ {
-		ln := pr.Lines[l]
-		idx := strings.Index(ln, search)
-		if idx >= 0 {
-			return idx
-		}
-	}
-	return -1
-}
-
-func namespaceDeclarationTokens(src string, tree *ast.File) []semToken {
-	lines := ast.NewLines(src)
-	var tokens []semToken
-	for _, stmt := range tree.Stmts {
-		ns, ok := stmt.(*ast.Namespace)
-		if !ok || ns.Name == nil {
-			continue
-		}
-		name := ns.Name.Text(src)
-		last := ns.Name.Start + uint32(strings.LastIndexByte(name, '\\')+1)
-		line, col := lines.Position(last)
-		tokens = append(tokens, semToken{line: line, startChar: col, length: int(ns.Name.End - last), tokenType: semTokNamespace, modifiers: semModDeclaration})
-	}
-	return tokens
 }

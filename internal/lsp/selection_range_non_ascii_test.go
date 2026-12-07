@@ -4,17 +4,23 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Tusk-PHP/lsp/internal/parser"
+	"github.com/Tusk-PHP/lsp/internal/php/ast"
+	"github.com/Tusk-PHP/lsp/internal/php/lexer"
+	"github.com/Tusk-PHP/lsp/internal/php/token"
 	"github.com/Tusk-PHP/lsp/internal/protocol"
 )
 
+func wordRangeIn(source string, pos protocol.Position) protocol.Range {
+	return findWordRange(source, ast.NewLines(source), lexer.Lex(source, token.Latest), pos)
+}
+
 func TestWordRangeCoversNonASCIINames(t *testing.T) {
-	pr := parser.New().Parse("<?php\necho PRIX_€ + $größe;\n")
+	source := "<?php\necho PRIX_€ + $größe;\n"
 	for _, c := range []struct {
 		at, start, end int
 	}{{6, 5, 13}, {17, 16, 24}} {
-		rng := findWordRange(pr, protocol.Position{Line: 1, Character: c.at})
-		if rng == nil || rng.Start.Character != c.start || rng.End.Character != c.end {
+		rng := wordRangeIn(source, protocol.Position{Line: 1, Character: c.at})
+		if rng.Start.Character != c.start || rng.End.Character != c.end {
 			t.Errorf("word at %d: got %+v, want %d-%d", c.at, rng, c.start, c.end)
 		}
 	}
@@ -22,7 +28,6 @@ func TestWordRangeCoversNonASCIINames(t *testing.T) {
 
 func TestWordRangeInTextFollowsLetters(t *testing.T) {
 	src := "<?php\n// prix€total 😀emoji naïve—word\n/** prix€total naïve—word */\n$s = 'prix€total naïve—word';\n$h = <<<TXT\nprix€total naïve—word\nTXT;\necho prix€total;\n"
-	pr := parser.New().Parse(src)
 	lines := strings.Split(src, "\n")
 	for _, c := range []struct {
 		line          int
@@ -47,8 +52,7 @@ func TestWordRangeInTextFollowsLetters(t *testing.T) {
 			End:   protocol.Position{Line: c.line, Character: start + len(c.label)},
 		}
 		for _, ch := range []int{at, at + len(c.cursor)} {
-			rng := findWordRange(pr, protocol.Position{Line: c.line, Character: ch})
-			if rng == nil || *rng != want {
+			if rng := wordRangeIn(src, protocol.Position{Line: c.line, Character: ch}); rng != want {
 				t.Errorf("line %d at %d (%q): got %+v, want %q %+v", c.line, ch, c.cursor, rng, c.label, want)
 			}
 		}
@@ -56,10 +60,8 @@ func TestWordRangeInTextFollowsLetters(t *testing.T) {
 }
 
 func TestWordRangeOutsideTokensIsEmpty(t *testing.T) {
-	pr := parser.New().Parse("<b>\n<?php\n$a  =  'x'  ;\n")
 	for _, pos := range []protocol.Position{{Line: 0, Character: 0}, {Line: 2, Character: 3}, {Line: 2, Character: 11}} {
-		rng := findWordRange(pr, pos)
-		if rng == nil || rng.Start != pos || rng.End != pos {
+		if rng := wordRangeIn("<b>\n<?php\n$a  =  'x'  ;\n", pos); rng.Start != pos || rng.End != pos {
 			t.Errorf("at %+v: got %+v, want an empty range", pos, rng)
 		}
 	}
