@@ -2,6 +2,8 @@ package checks
 
 import (
 	"github.com/Tusk-PHP/lsp/internal/parser"
+	"github.com/Tusk-PHP/lsp/internal/php/lexer"
+	"github.com/Tusk-PHP/lsp/internal/php/token"
 )
 
 // isPlainView reports whether a .php file is a view: it writes HTML or other
@@ -10,29 +12,28 @@ import (
 // Symfony's .html.php templates, WordPress themes) through include, often
 // after extract(), so the variables its top level reads come from there.
 //
-// It reads the tokens the rule already has: the tokenizer emits an open tag
-// as TokenPHP and a close tag as a `?>` semicolon, and nothing for the text
-// between them.
-func isPlainView(file *parser.FileNode, source string, tokens []parser.Token) bool {
+// It reads the file's tokens: the text outside PHP is inline HTML. A source
+// with no open tag is a snippet, PHP throughout, and the data after
+// __halt_compiler() is never written.
+func isPlainView(file *parser.FileNode, source string, tokens []lexer.Token) bool {
 	if file != nil && len(file.Classes)+len(file.Interfaces)+len(file.Traits)+len(file.Enums) > 0 {
 		return false
 	}
-	if !parser.HasOpenTag(source) {
-		return false // a snippet with no open tag is PHP throughout
-	}
-	htmlFrom := 0 // start of the current stretch of text outside PHP; -1 inside PHP
+	opened, html := false, false
 	for _, tok := range tokens {
-		switch {
-		case tok.Kind == parser.TokenPHP && htmlFrom >= 0:
-			if hasText(source[htmlFrom:tok.Offset]) {
-				return true
-			}
-			htmlFrom = -1
-		case tok.Kind == parser.TokenSemicolon && tok.Value == "?>":
-			htmlFrom = tok.Offset + 2
+		switch tok.Kind {
+		case token.OpenTag, token.OpenTagWithEcho:
+			opened = true
+		case token.InlineHTML:
+			html = html || hasText(tok.Text(source))
+		case token.HaltCompiler:
+			return opened && html
+		}
+		if opened && html {
+			return true
 		}
 	}
-	return htmlFrom >= 0 && htmlFrom <= len(source) && hasText(source[htmlFrom:])
+	return false
 }
 
 // hasText reports whether s has anything but whitespace. PHP drops a single

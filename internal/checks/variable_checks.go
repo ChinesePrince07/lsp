@@ -4,6 +4,8 @@ import (
 	"strings"
 
 	"github.com/Tusk-PHP/lsp/internal/parser"
+	"github.com/Tusk-PHP/lsp/internal/php/lexer"
+	"github.com/Tusk-PHP/lsp/internal/php/token"
 	"github.com/Tusk-PHP/lsp/internal/resolve"
 	"github.com/Tusk-PHP/lsp/internal/rule"
 	"github.com/Tusk-PHP/lsp/internal/scope"
@@ -143,59 +145,54 @@ func checkUndefinedVariables(file *parser.FileNode, source string, outArg func(s
 		knownPositions[posKey{property.Start.Line, property.Start.Character}] = true
 	}
 
-	// Parse tokens to find all variable occurrences not tracked by the scope collector.
-	result := shared.parse(source)
-	if result == nil {
-		return nil
-	}
+	// Read the tokens to find all variable occurrences not tracked by the
+	// scope collector. Strings are whole tokens: a variable read inside one
+	// isn't reported.
+	code := shared.codeTokens(source)
 
 	// A plain PHP view gets its top-level variables from whatever includes
 	// it, just like a .phtml template.
-	includedFile = includedFile || isPlainView(file, source, result.Tokens)
+	includedFile = includedFile || isPlainView(file, source, shared.lex(source))
 
 	// Determine which scopes are "tainted" (contain skip functions).
-	taintedScopes := findTaintedScopes(doc, result.Tokens)
+	taintedScopes := findTaintedScopes(doc, code)
 
 	var findings []Finding
-	for ti, tok := range result.Tokens {
-		if tok.Kind != parser.TokenVariable {
+	for ti, tok := range code.tokens {
+		if tok.Kind != token.Variable {
 			continue
 		}
-		name := tok.Value
+		name := tok.Text(source)
 		if alwaysDefined(name) {
 			continue
 		}
-		if isExistenceCheck(result.Tokens, ti) {
+		if isExistenceCheck(code, ti) {
 			continue
 		}
-		if includedFile && inIncluderScope(doc.ScopeAt(textpos.Position{Line: tok.Line, Character: tok.Column})) {
+		pos := code.position(ti)
+		if includedFile && inIncluderScope(doc.ScopeAt(pos)) {
 			continue
 		}
 		// Skip variables inside tainted scopes.
-		pos := textpos.Position{Line: tok.Line, Character: tok.Column}
 		if isScopesTainted(doc, pos, taintedScopes) {
 			continue
 		}
-		k := posKey{tok.Line, tok.Column}
-		if knownPositions[k] {
+		if knownPositions[posKey{pos.Line, pos.Character}] {
 			// Known position — this is either a declaration or a resolved reference.
 			continue
 		}
 		// This variable occurrence was not tracked by the scope collector,
 		// which means resolveVariable returned nil for it (undefined read).
-		// But we must be conservative: skip if the token could be a by-reference
-		// assignment target (&$x), dynamic variable ($$x), or inside a string.
-		if isReferenceAssignmentTarget(result.Tokens, tok) {
-			continue
-		}
-		if isDynamicVariableTarget(result.Tokens, tok) {
+		// But we must be conservative: skip it after an ampersand, as a
+		// by-reference assignment target (&$x) or argument.
+		if isAmpersand(code.kind(ti - 1)) {
 			continue
 		}
 		findings = append(findings, Finding{
-			StartLine: tok.Line,
-			StartCol:  tok.Column,
-			EndLine:   tok.Line,
-			EndCol:    tok.Column + len(name),
+			StartLine: pos.Line,
+			StartCol:  pos.Character,
+			EndLine:   pos.Line,
+			EndCol:    pos.Character + len(name),
 			Severity:  rule.SeverityWarning,
 			Code:      rule.UndefinedVariable,
 			Message:   "Undefined variable " + name,
@@ -211,13 +208,8 @@ func checkUnusedVariables(source string, shared *Shared) []Finding {
 		return nil
 	}
 
-	result := shared.parse(source)
-	if result == nil {
-		return nil
-	}
-
 	// Determine which scopes are "tainted".
-	taintedScopes := findTaintedScopes(doc, result.Tokens)
+	taintedScopes := findTaintedScopes(doc, shared.codeTokens(source))
 
 	// Build a set of bindings that are captured as closure-use origins.
 	// A BindingVariable that is someone's Origin should not be flagged as unused.
@@ -270,28 +262,29 @@ func checkUnusedVariables(source string, shared *Shared) []Finding {
 }
 
 // findTaintedScopes returns a set of scope pointers whose body contains calls
-// to functions or use of language constructs that make variable analysis unreliable.
-func findTaintedScopes(doc *scope.Document, tokens []parser.Token) map[*scope.Scope]bool {
+// to functions or use of language constructs that make variable analysis
+// unreliable. A method or a namespaced function of the same name counts too,
+// as it always has.
+func findTaintedScopes(doc *scope.Document, code *fileCodeTokens) map[*scope.Scope]bool {
 	tainted := make(map[*scope.Scope]bool)
-	for i, tok := range tokens {
-		if tok.Kind != parser.TokenIdentifier {
+	for i, tok := range code.tokens {
+		switch tok.Kind {
+		case token.Identifier, token.NameQualified, token.NameFullyQualified, token.NameRelative, token.Eval,
+			token.Include, token.IncludeOnce, token.Require, token.RequireOnce:
+		default:
 			continue
 		}
-		lower := strings.ToLower(tok.Value)
+		lower := strings.ToLower(lexer.LastSegment(tok.Text(code.src)))
 		if skipScopeFunctions[lower] {
 			// These must be followed by '(' to be a real call.
-			next := parser.NextSignificant(tokens, i+1)
-			if next < 0 || tokens[next].Kind != parser.TokenOpenParen {
+			if code.kind(i+1) != token.LeftParen {
 				continue
 			}
-		} else if skipScopeKeywords[lower] {
+		} else if !skipScopeKeywords[lower] {
 			// Language constructs don't need parentheses.
-		} else {
 			continue
 		}
-		pos := textpos.Position{Line: tok.Line, Character: tok.Column}
-		s := doc.ScopeAt(pos)
-		if s != nil {
+		if s := doc.ScopeAt(code.position(i)); s != nil {
 			tainted[s] = true
 		}
 	}
@@ -304,40 +297,10 @@ func isScopesTainted(doc *scope.Document, pos textpos.Position, tainted map[*sco
 	return s != nil && tainted[s]
 }
 
-// isReferenceAssignmentTarget returns true if the variable token is preceded by '&'
-// indicating a by-reference assignment (&$var = ...).
-func isReferenceAssignmentTarget(tokens []parser.Token, tok parser.Token) bool {
-	for i, t := range tokens {
-		if t.Kind == tok.Kind && t.Line == tok.Line && t.Column == tok.Column {
-			// Look backward for '&'
-			prev := parser.PrevSignificant(tokens, i-1)
-			if prev >= 0 && tokens[prev].Kind == parser.TokenAmpersand {
-				return true
-			}
-			return false
-		}
-	}
-	return false
-}
-
-// isDynamicVariableTarget returns true if the variable token is preceded by '$'
-// making it a dynamic variable access ($$foo).
-func isDynamicVariableTarget(tokens []parser.Token, tok parser.Token) bool {
-	// If the previous token in the raw stream (not just significant) is '$'
-	// then this is a variable variable.
-	for i, t := range tokens {
-		if t.Kind == tok.Kind && t.Line == tok.Line && t.Column == tok.Column {
-			if i > 0 {
-				prev := tokens[i-1]
-				// Variable variables: prev is "$" as part of "$$name"
-				// In the tokenizer, "$$name" may tokenize as Variable("$name") with a preceding Variable("$")
-				// or as a single variable — check if directly preceded by '$'
-				if prev.Kind == parser.TokenVariable && strings.HasSuffix(prev.Value, "$") {
-					return true
-				}
-			}
-			return false
-		}
+func isAmpersand(kind token.Kind) bool {
+	switch kind {
+	case token.Ampersand, token.AmpersandFollowedByVarOrVararg, token.AmpersandNotFollowedByVarOrVararg:
+		return true
 	}
 	return false
 }
@@ -377,48 +340,40 @@ func isReferenceOrGlobalBinding(source string, b *scope.Binding) bool {
 	return false
 }
 
-// isExistenceCheck reports whether the variable at tokens[i] is the subject of
-// a construct that accepts an undefined variable: isset(), empty(), unset(),
-// or the left side of ?? and ??=. Only the variable being tested counts, with
-// any [...], ->prop or ::prop after it: in isset( $a[ $key ] ), an undefined
-// $key still warns.
-func isExistenceCheck(tokens []parser.Token, i int) bool {
+// isExistenceCheck reports whether the variable at code.tokens[i] is the
+// subject of a construct that accepts an undefined variable: isset(),
+// empty(), unset(), or the left side of ?? and ??=. Only the variable being
+// tested counts, with any [...], ->prop or ::prop after it: in
+// isset( $a[ $key ] ), an undefined $key still warns.
+func isExistenceCheck(code *fileCodeTokens, i int) bool {
 	// isset( $x, $y ) / empty( $x ) / unset( $x, $y )
-	if prev := parser.PrevSignificant(tokens, i-1); prev >= 0 {
-		switch tokens[prev].Kind {
-		case parser.TokenOpenParen, parser.TokenComma:
-			if open := enclosingOpenParen(tokens, prev); open > 0 {
-				if callee := parser.PrevSignificant(tokens, open-1); callee >= 0 && tokens[callee].Kind == parser.TokenIdentifier {
-					switch strings.ToLower(tokens[callee].Value) {
-					case "isset", "unset":
-						return true
-					case "empty":
-						return tokens[prev].Kind == parser.TokenOpenParen
-					}
-				}
+	switch prev := i - 1; code.kind(prev) {
+	case token.LeftParen, token.Comma:
+		if open := enclosingOpenParen(code, prev); open > 0 {
+			switch code.kind(open - 1) {
+			case token.Isset, token.Unset:
+				return true
+			case token.Empty:
+				return code.kind(prev) == token.LeftParen
 			}
 		}
 	}
 	// $x ?? … / $x['k']->p ??= …
-	j := i + 1
-	for j < len(tokens) {
-		switch tokens[j].Kind {
-		case parser.TokenOpenBracket:
-			j = skipBalanced(tokens, j, parser.TokenOpenBracket, parser.TokenCloseBracket)
-		case parser.TokenArrow, parser.TokenDoubleColon:
-			if j+1 < len(tokens) && (tokens[j+1].Kind == parser.TokenIdentifier || tokens[j+1].Kind == parser.TokenVariable) {
-				j += 2
-			} else {
+	for j := i + 1; j < len(code.tokens); {
+		switch code.kind(j) {
+		case token.LeftBracket:
+			closing := lexer.MatchingClose(code.tokens, j)
+			if closing < 0 {
 				return false
 			}
-		case parser.TokenQuestion:
-			if j+1 < len(tokens) && tokens[j+1].Kind == parser.TokenArrow {
-				j++ // ?-> nullsafe
-				continue
+			j = closing + 1
+		case token.ObjectOperator, token.NullsafeObjectOperator, token.DoubleColon:
+			if next := code.kind(j + 1); next != token.Identifier && next != token.Variable {
+				return false
 			}
-			return j+1 < len(tokens) && tokens[j+1].Kind == parser.TokenQuestion
-		case parser.TokenComment, parser.TokenDocComment:
-			j++
+			j += 2
+		case token.Coalesce, token.CoalesceEqual:
+			return true
 		default:
 			return false
 		}
@@ -427,44 +382,26 @@ func isExistenceCheck(tokens []parser.Token, i int) bool {
 }
 
 // enclosingOpenParen returns the index of the unmatched ( at or before i, or -1.
-func enclosingOpenParen(tokens []parser.Token, i int) int {
+func enclosingOpenParen(code *fileCodeTokens, i int) int {
 	depth := 0
 	for ; i >= 0; i-- {
-		switch tokens[i].Kind {
-		case parser.TokenCloseParen, parser.TokenCloseBracket:
+		switch code.kind(i) {
+		case token.RightParen, token.RightBracket:
 			depth++
-		case parser.TokenOpenBracket:
+		case token.LeftBracket, token.Attribute:
 			if depth > 0 {
 				depth--
 			}
-		case parser.TokenOpenParen:
+		case token.LeftParen:
 			if depth == 0 {
 				return i
 			}
 			depth--
-		case parser.TokenSemicolon, parser.TokenOpenBrace, parser.TokenCloseBrace:
+		case token.Semicolon, token.CloseTag, token.LeftBrace, token.RightBrace:
 			return -1
 		}
 	}
 	return -1
-}
-
-// skipBalanced returns the index just after the token that closes the one at
-// tokens[i], or len(tokens) when it is never closed.
-func skipBalanced(tokens []parser.Token, i int, open, close parser.TokenKind) int {
-	depth := 0
-	for ; i < len(tokens); i++ {
-		switch tokens[i].Kind {
-		case open:
-			depth++
-		case close:
-			depth--
-			if depth == 0 {
-				return i + 1
-			}
-		}
-	}
-	return len(tokens)
 }
 
 // inIncluderScope reports whether a scope sees the including code's variables:

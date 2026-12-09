@@ -432,6 +432,8 @@ func TestUndefinedVariableNotFlagged(t *testing.T) {
 		"out variadic argument":     "function g($a, &...$o) {} function f() { g(1, $o, $p); return [$o, $p]; }",
 		"out argument of unknown":   "function f() { unknown_function($o); return $o; }",
 		"by-reference closure use":  "function g($cb, $x) {} function f() { g(function () use (&$e) { $e = 1; }, $e); return $e; }",
+		// A shell string is a string: what it interpolates isn't read as code.
+		"read in a shell string": "function f() { return `ls $dir`; }",
 	}
 	for name, body := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -457,6 +459,8 @@ func TestUndefinedVariableStillFlagged(t *testing.T) {
 		"class name property of new":      "function f() { return new $missing->cls(); }",
 		"subscript read":                  "function f() { return $missing[0]; }",
 		"after a by-value closure use":    "function f() { $cb = function () use (&$e, $missing) { return $e; }; return $missing; }",
+		// && is one operator, not two ampersands before a reference.
+		"after a logical and": "function f($ok) { return $ok && $missing; }",
 	}
 	for name, body := range cases {
 		t.Run(name, func(t *testing.T) {

@@ -8,6 +8,7 @@ import (
 	"github.com/Tusk-PHP/lsp/internal/php/lexer"
 	phpparser "github.com/Tusk-PHP/lsp/internal/php/parser"
 	"github.com/Tusk-PHP/lsp/internal/php/token"
+	"github.com/Tusk-PHP/lsp/internal/textpos"
 )
 
 // Shared holds what several rules run over the same file would each work
@@ -24,6 +25,7 @@ type Shared struct {
 
 	lexedSource string
 	lexed       []lexer.Token
+	code        *fileCodeTokens
 }
 
 // parse returns the parse of source, done once per Shared and source. The
@@ -47,6 +49,44 @@ func (s *Shared) lex(source string) []lexer.Token {
 		s.lexedSource, s.lexed = source, lexer.Lex(source, token.Latest)
 	}
 	return s.lexed
+}
+
+// fileCodeTokens are a file's tokens as the variable rules read them, with
+// the positions they are reported at.
+type fileCodeTokens struct {
+	codeTokens
+	lines ast.Lines
+}
+
+func (c *fileCodeTokens) position(i int) textpos.Position {
+	line, col := c.lines.Position(c.at(i).Start)
+	return textpos.Position{Line: line, Character: col}
+}
+
+// codeTokens returns the code tokens of source, worked out once per Shared
+// and source: no comments or whitespace, a string or heredoc as one token,
+// and a source without an open tag read as PHP throughout, as the scope
+// collector reads it. Read them, don't change them.
+func (s *Shared) codeTokens(source string) *fileCodeTokens {
+	if s != nil && s.code != nil && s.code.src == source {
+		return s.code
+	}
+	all := s.lex(source)
+	if len(all) == 1 && all[0].Kind == token.InlineHTML {
+		all = lexer.LexCode(source, token.Latest)
+	}
+	code := &fileCodeTokens{codeTokens: codeTokens{source, lexer.WholeLiterals(lexer.Significant(all))}}
+	if s == nil {
+		code.lines = ast.NewLines(source)
+		return code
+	}
+	if s.syntax != nil && s.syntax.src == source {
+		code.lines = s.syntax.lines
+	} else {
+		code.lines = ast.NewLines(source)
+	}
+	s.code = code
+	return code
 }
 
 // significantTokens returns the tokens of source without comments, worked out
