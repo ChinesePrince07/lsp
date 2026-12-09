@@ -1241,6 +1241,7 @@ wp-content/plugins/woocommerce/templates/emails/plain/customer-new-account.php	u
 wp-content/plugins/woocommerce/templates/emails/plain/customer-new-account.php	undefined-variable	Undefined variable $email_heading
 wp-content/plugins/woocommerce/templates/emails/plain/customer-new-account.php	undefined-variable	Undefined variable $password_generated
 wp-content/plugins/woocommerce/templates/emails/plain/customer-new-account.php	undefined-variable	Undefined variable $set_password_url
+wp-content/plugins/woocommerce/templates/emails/plain/customer-new-account.php	undefined-variable	Undefined variable $set_password_url
 wp-content/plugins/woocommerce/templates/emails/plain/customer-new-account.php	undefined-variable	Undefined variable $user_display_name
 wp-content/plugins/woocommerce/templates/emails/plain/customer-new-account.php	undefined-variable	Undefined variable $user_login
 wp-content/plugins/woocommerce/templates/emails/plain/customer-new-account.php	undefined-variable	Undefined variable $user_login
@@ -1408,6 +1409,7 @@ wp-content/plugins/woocommerce/templates/emails/plain/customer-verify-email.php	
 wp-content/plugins/woocommerce/templates/emails/plain/customer-verify-email.php	undefined-variable	Undefined variable $user_display_name
 wp-content/plugins/woocommerce/templates/emails/plain/customer-verify-email.php	undefined-variable	Undefined variable $user_email
 wp-content/plugins/woocommerce/templates/emails/plain/customer-verify-email.php	undefined-variable	Undefined variable $verify_url
+wp-content/plugins/woocommerce/templates/emails/plain/email-addresses.php	undefined-variable	Undefined variable $order
 wp-content/plugins/woocommerce/templates/emails/plain/email-addresses.php	undefined-variable	Undefined variable $order
 wp-content/plugins/woocommerce/templates/emails/plain/email-addresses.php	undefined-variable	Undefined variable $order
 wp-content/plugins/woocommerce/templates/emails/plain/email-addresses.php	undefined-variable	Undefined variable $order
