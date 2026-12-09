@@ -1000,11 +1000,6 @@ vendor/mage-os/module-wishlist/Ui/DataProvider/Product/Collector/Button.php	unus
 vendor/mage-os/zend-cache/library/Zend/Cache/Backend.php	unused-variable	Variable $tmpdir is assigned but never read
 vendor/mage-os/zend-cache/library/Zend/Cache/Backend/Apc.php	unreachable-code	Unreachable code detected
 vendor/mage-os/zend-cache/library/Zend/Cache/Backend/Apc.php	unused-variable	Variable $data is assigned but never read
-vendor/mage-os/zend-cache/library/Zend/Cache/Backend/Libmemcached.php	unknown-member	Unknown member 'DISTRIBUTION_CONSISTENT' on 'Memcached'
-vendor/mage-os/zend-cache/library/Zend/Cache/Backend/Libmemcached.php	unknown-member	Unknown member 'HASH_MD5' on 'Memcached'
-vendor/mage-os/zend-cache/library/Zend/Cache/Backend/Libmemcached.php	unknown-member	Unknown member 'OPT_DISTRIBUTION' on 'Memcached'
-vendor/mage-os/zend-cache/library/Zend/Cache/Backend/Libmemcached.php	unknown-member	Unknown member 'OPT_HASH' on 'Memcached'
-vendor/mage-os/zend-cache/library/Zend/Cache/Backend/Libmemcached.php	unknown-member	Unknown member 'OPT_LIBKETAMA_COMPATIBLE' on 'Memcached'
 vendor/mage-os/zend-cache/library/Zend/Cache/Backend/Libmemcached.php	unreachable-code	Unreachable code detected
 vendor/mage-os/zend-cache/library/Zend/Cache/Backend/Libmemcached.php	unused-variable	Variable $data is assigned but never read
 vendor/mage-os/zend-cache/library/Zend/Cache/Backend/Memcached.php	unreachable-code	Unreachable code detected

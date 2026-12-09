@@ -301,8 +301,6 @@ wp-content/plugins/woocommerce/includes/react-admin/emails/plain-admin-report-ex
 wp-content/plugins/woocommerce/includes/react-admin/emails/plain-admin-report-export-download.php	undefined-variable	Undefined variable $retention
 wp-content/plugins/woocommerce/includes/react-admin/wc-admin-update-functions.php	unknown-class	Unknown class 'Installer'
 wp-content/plugins/woocommerce/includes/react-admin/wc-admin-update-functions.php	unknown-class	Unknown class 'Installer'
-wp-content/plugins/woocommerce/includes/react-admin/wc-admin-update-functions.php	unknown-member	Unknown member 'update_db_version' on 'Installer'
-wp-content/plugins/woocommerce/includes/react-admin/wc-admin-update-functions.php	unknown-member	Unknown member 'update_db_version' on 'Installer'
 wp-content/plugins/woocommerce/includes/rest-api/Controllers/Version1/class-wc-rest-coupons-v1-controller.php	unknown-member	Unknown member 'getErrorCode' on 'Exception'
 wp-content/plugins/woocommerce/includes/rest-api/Controllers/Version1/class-wc-rest-customers-v1-controller.php	unknown-member	Unknown member 'getErrorCode' on 'Exception'
 wp-content/plugins/woocommerce/includes/rest-api/Controllers/Version1/class-wc-rest-customers-v1-controller.php	unknown-member	Unknown member 'getErrorCode' on 'Exception'
