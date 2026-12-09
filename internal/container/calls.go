@@ -21,6 +21,16 @@ const (
 	configRepository = `Illuminate\Config\Repository`
 )
 
+// containerTypes are the types whose get and make resolve from the
+// container; get or make on any other class is that class's own method.
+var containerTypes = []string{
+	`Illuminate\Contracts\Container\Container`,
+	`Illuminate\Container\Container`,
+	`Illuminate\Foundation\Application`,
+	`Psr\Container\ContainerInterface`,
+	`Symfony\Component\DependencyInjection\ContainerInterface`,
+}
+
 type Abstract struct {
 	Name  string
 	Class bool
@@ -40,6 +50,9 @@ func (ca *ContainerAnalyzer) CallType(r *resolve.Resolver, src string, file *par
 	}
 	args := ResolvingArgs(src, call)
 	if args == nil || len(args.Args) == 0 {
+		return resolve.ResolvedType{}, false
+	}
+	if m, ok := call.(*ast.MethodCall); ok && !ca.mayBeContainer(r.ReceiverNodeType(file, m.Object)) {
 		return resolve.ResolvedType{}, false
 	}
 	abstract, ok := AbstractOf(r, src, file, args.Args[0].Value)
@@ -70,6 +83,31 @@ func ResolvingArgs(src string, call ast.Expr) *ast.ArgList {
 		}
 	}
 	return nil
+}
+
+// mayBeContainer reports whether a receiver of type rt may be the
+// container: its type is unknown, or a part of it is a container type, a
+// class that implements one, or a class the index doesn't know.
+func (ca *ContainerAnalyzer) mayBeContainer(rt resolve.ResolvedType) bool {
+	if rt.IsEmpty() {
+		return true
+	}
+	for _, part := range rt.Parts() {
+		fqn := part.BaseFQN()
+		switch strings.ToLower(fqn) {
+		case "", "mixed", "object":
+			return true
+		}
+		if ca.index.Lookup(fqn) == nil {
+			return true
+		}
+		for _, container := range containerTypes {
+			if ca.index.IsSubtypeOf(fqn, container) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (ca *ContainerAnalyzer) isClass(name string) bool {

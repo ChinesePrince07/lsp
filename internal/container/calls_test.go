@@ -93,3 +93,42 @@ func TestNewEngineWithoutAContainer(t *testing.T) {
 		t.Fatal("an engine without a container has a container hook")
 	}
 }
+
+func TestGetAndMakeOnAClassThatIsNotTheContainer(t *testing.T) {
+	src := `<?php
+namespace App;
+class Repo { public function find(int $id): ?object { return null; } }
+class Registry { public function get(string $name): Repo { return new Repo; } }
+class Factory { public function make(string $name): string { return ''; } }
+function run(Registry $registry, Factory $factory, \Psr\Container\ContainerInterface $psr, $untyped) {
+    $registry->get('request');
+    $factory->make('auth');
+    $psr->get('log');
+    $untyped->get('log');
+}
+`
+	idx := symbols.NewIndex()
+	idx.IndexFile("file:///app.php", src)
+	idx.IndexFile("file:///psr.php", "<?php\nnamespace Psr\\Container;\ninterface ContainerInterface { public function get(string $id); }\n")
+	ca := NewContainerAnalyzer(idx, t.TempDir(), "laravel")
+	ca.Analyze()
+	r := NewEngine(idx, ca).Resolver()
+	file := parser.ParseFile(src, token.Latest)
+	got := map[string]string{}
+	ast.Walk(file.Tree, func(n ast.Node) bool {
+		if m, ok := n.(*ast.MethodCall); ok {
+			got[m.Bounds().Text(src)] = r.NodeType(file, m).FullString()
+		}
+		return true
+	})
+	for call, want := range map[string]string{
+		"$registry->get('request')": `App\Repo`,
+		"$factory->make('auth')":    "string",
+		"$psr->get('log')":          `Illuminate\Log\LogManager`,
+		"$untyped->get('log')":      `Illuminate\Log\LogManager`,
+	} {
+		if got[call] != want {
+			t.Errorf("%s = %q, want %q", call, got[call], want)
+		}
+	}
+}
