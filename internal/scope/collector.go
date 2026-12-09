@@ -35,10 +35,14 @@ const (
 )
 
 type Scope struct {
-	Kind                    ScopeKind
-	Name                    string
-	Range                   textpos.Range
-	ExprBody                bool
+	Kind     ScopeKind
+	Name     string
+	Range    textpos.Range
+	ExprBody bool
+	// AccessesVariablesByName is set when code in the scope reaches its
+	// variables by name ($$name, extract(), compact(), include, eval(), …),
+	// so which of them it reads or writes can't be told from the source. An
+	// arrow function's also marks the scopes it shares its variables with.
 	AccessesVariablesByName bool
 	Parent                  *Scope
 	Bindings                []*Binding
@@ -293,6 +297,10 @@ func (c *Collector) collect(t *tokens) *Document {
 
 		flow.keyword(t, i)
 
+		if readsVariablesByName(t, i) {
+			markReadsByName(active)
+		}
+
 		if kind == token.LeftBrace {
 			braceDepth++
 			idx := flow.openBlock(t, i)
@@ -496,7 +504,7 @@ func (d *Document) addBinding(scope *Scope, name string, kind BindingKind, decl 
 
 func (d *Document) addStringVariable(active []scopeFrame, v stringVariable) {
 	if v.form == stringComputedName {
-		variableScope(active).AccessesVariablesByName = true
+		markReadsByName(active)
 		return
 	}
 	binding := resolveVariable(active, v.name)
@@ -511,14 +519,6 @@ func (d *Document) addStringVariable(active []scopeFrame, v stringVariable) {
 		d.braced = map[textpos.Range]bool{}
 	}
 	d.braced[v.at] = true
-}
-
-func variableScope(active []scopeFrame) *Scope {
-	s := active[len(active)-1].scope
-	for s.ExprBody {
-		s = s.Parent
-	}
-	return s
 }
 
 func resolveVariable(active []scopeFrame, name string) *Binding {

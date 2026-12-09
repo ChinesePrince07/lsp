@@ -119,3 +119,13 @@ func TestABracedNameWithoutAVariableReadsNothing(t *testing.T) {
 		t.Error("${missing} marked run() as reading its variables by name")
 	}
 }
+
+func TestByNameAccessInAnArrowFunctionMarksTheScopeItSharesVariablesWith(t *testing.T) {
+	doc := Collect("<?php\nfunction outer($data) {\n    $all = fn () => compact('data');\n    return function () { return 1; };\n}\n")
+	for _, s := range doc.Scopes {
+		want := s.Kind == ScopeFunction || s.ExprBody
+		if s.AccessesVariablesByName != want {
+			t.Errorf("%s scope %q (arrow %v) reads its variables by name = %v, want %v", s.Kind, s.Name, s.ExprBody, s.AccessesVariablesByName, want)
+		}
+	}
+}

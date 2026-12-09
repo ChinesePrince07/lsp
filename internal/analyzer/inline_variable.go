@@ -52,7 +52,7 @@ func newInlineVariablePlan(toks codeTokens, doc *scope.Document, binding *scope.
 	if binding == nil || binding.Kind != scope.BindingVariable || binding.Scope == nil {
 		return inlineVariablePlan{}, false
 	}
-	if binding.Scope.Kind == scope.ScopeFile || binding.Scope.AccessesVariablesByName || scopeAccessesVariablesByName(toks, doc, binding.Scope) {
+	if binding.Scope.Kind == scope.ScopeFile || binding.Scope.AccessesVariablesByName {
 		return inlineVariablePlan{}, false
 	}
 	if len(binding.Assignments) != 1 {
@@ -104,71 +104,6 @@ func newInlineVariablePlan(toks codeTokens, doc *scope.Document, binding *scope.
 		deleteRange: expandInlineDeleteRange(toks, assignment.Statement),
 		useRanges:   append([]protocol.Range(nil), binding.References...),
 	}, true
-}
-
-var nameScopeFunctions = map[string]bool{"compact": true, "extract": true, "get_defined_vars": true}
-
-func scopeAccessesVariablesByName(toks codeTokens, doc *scope.Document, owner *scope.Scope) bool {
-	for i, tok := range toks.all {
-		if accessesVariablesByName(toks, i) && variableScopeAt(doc, toks.position(tok.Start)) == owner {
-			return true
-		}
-	}
-	return false
-}
-
-func variableScopeAt(doc *scope.Document, pos protocol.Position) *scope.Scope {
-	s := doc.ScopeAt(pos)
-	for s != nil && s.ExprBody {
-		s = s.Parent
-	}
-	return s
-}
-
-func accessesVariablesByName(toks codeTokens, i int) bool {
-	prev := toks.kind(i - 1)
-	switch toks.all[i].Kind {
-	case token.Dollar:
-		return prev != token.DoubleColon
-	case token.Include, token.IncludeOnce, token.Require, token.RequireOnce:
-		return !isMemberName(prev) && prev != token.Const && toks.kind(i+1) != token.Colon
-	case token.Eval:
-		return !isMemberName(prev) && toks.kind(i+1) == token.LeftParen
-	case token.Identifier, token.NameFullyQualified:
-		name := strings.ToLower(strings.TrimPrefix(toks.text(i), `\`))
-		if !nameScopeFunctions[name] && name != "parse_str" || toks.kind(i+1) != token.LeftParen {
-			return false
-		}
-		if isMemberName(prev) || prev == token.Function || prev == token.New {
-			return false
-		}
-		return name != "parse_str" || callArgumentCount(toks, i+1) < 2
-	}
-	return false
-}
-
-func isMemberName(prev token.Kind) bool {
-	return prev == token.ObjectOperator || prev == token.NullsafeObjectOperator || prev == token.DoubleColon
-}
-
-func callArgumentCount(toks codeTokens, open int) int {
-	end := lexer.MatchingClose(toks.all, open)
-	if end < 0 {
-		return 0
-	}
-	count := 0
-	for i := open + 1; i < end; i++ {
-		if toks.all[i].Kind == token.Ellipsis {
-			return 0
-		}
-		count++
-		for ; i < end && toks.all[i].Kind != token.Comma; i++ {
-			if close := lexer.MatchingClose(toks.all, i); close > i {
-				i = close
-			}
-		}
-	}
-	return count
 }
 
 var inlineUnsafeKinds = map[token.Kind]bool{

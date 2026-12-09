@@ -17,24 +17,6 @@ func alwaysDefined(name string) bool {
 	return name == "$this" || name == "$argv" || name == "$argc" || scope.IsAutoGlobal(name)
 }
 
-// skipScopeFunctions are function names whose presence in a scope body
-// means we cannot reliably analyze variables in that scope.
-// These must be called with parentheses.
-var skipScopeFunctions = map[string]bool{
-	"extract": true,
-	"compact": true,
-	"eval":    true,
-}
-
-// skipScopeKeywords are PHP language constructs (no parentheses required) that,
-// when used in a scope, make variable analysis unreliable.
-var skipScopeKeywords = map[string]bool{
-	"include":      true,
-	"include_once": true,
-	"require":      true,
-	"require_once": true,
-}
-
 // UndefinedVariableRule flags reads of variables that have no binding in scope.
 type UndefinedVariableRule struct {
 	// IncludedFile marks a file that other code includes, such as a .phtml
@@ -154,9 +136,6 @@ func checkUndefinedVariables(file *parser.FileNode, source string, outArg func(s
 	// it, just like a .phtml template.
 	includedFile = includedFile || isPlainView(file, source, shared.lex(source))
 
-	// Determine which scopes are "tainted" (contain skip functions).
-	taintedScopes := findTaintedScopes(doc, code)
-
 	var findings []Finding
 	for ti, tok := range code.tokens {
 		if tok.Kind != token.Variable {
@@ -173,8 +152,8 @@ func checkUndefinedVariables(file *parser.FileNode, source string, outArg func(s
 		if includedFile && inIncluderScope(doc.ScopeAt(pos)) {
 			continue
 		}
-		// Skip variables inside tainted scopes.
-		if isScopesTainted(doc, pos, taintedScopes) {
+		// Skip variables in scopes that reach their variables by name.
+		if readsVariablesByName(doc, pos) {
 			continue
 		}
 		if knownPositions[posKey{pos.Line, pos.Character}] {
@@ -208,9 +187,6 @@ func checkUnusedVariables(source string, shared *Shared) []Finding {
 		return nil
 	}
 
-	// Determine which scopes are "tainted".
-	taintedScopes := findTaintedScopes(doc, shared.codeTokens(source))
-
 	// Build a set of bindings that are captured as closure-use origins.
 	// A BindingVariable that is someone's Origin should not be flagged as unused.
 	closureOrigins := make(map[*scope.Binding]bool)
@@ -231,8 +207,8 @@ func checkUnusedVariables(source string, shared *Shared) []Finding {
 		if name == "_" || strings.HasPrefix(name, "_") {
 			continue
 		}
-		// Skip variables in tainted scopes.
-		if isScopesTainted(doc, b.Decl.Start, taintedScopes) {
+		// Skip variables in scopes that reach their variables by name.
+		if readsVariablesByName(doc, b.Decl.Start) {
 			continue
 		}
 		// Skip if there are any references (reads) after the declaration.
@@ -261,40 +237,12 @@ func checkUnusedVariables(source string, shared *Shared) []Finding {
 	return findings
 }
 
-// findTaintedScopes returns a set of scope pointers whose body contains calls
-// to functions or use of language constructs that make variable analysis
-// unreliable. A method or a namespaced function of the same name counts too,
-// as it always has.
-func findTaintedScopes(doc *scope.Document, code *fileCodeTokens) map[*scope.Scope]bool {
-	tainted := make(map[*scope.Scope]bool)
-	for i, tok := range code.tokens {
-		switch tok.Kind {
-		case token.Identifier, token.NameQualified, token.NameFullyQualified, token.NameRelative, token.Eval,
-			token.Include, token.IncludeOnce, token.Require, token.RequireOnce:
-		default:
-			continue
-		}
-		lower := strings.ToLower(lexer.LastSegment(tok.Text(code.src)))
-		if skipScopeFunctions[lower] {
-			// These must be followed by '(' to be a real call.
-			if code.kind(i+1) != token.LeftParen {
-				continue
-			}
-		} else if !skipScopeKeywords[lower] {
-			// Language constructs don't need parentheses.
-			continue
-		}
-		if s := doc.ScopeAt(code.position(i)); s != nil {
-			tainted[s] = true
-		}
-	}
-	return tainted
-}
-
-// isScopesTainted checks if the scope containing pos is in the tainted set.
-func isScopesTainted(doc *scope.Document, pos textpos.Position, tainted map[*scope.Scope]bool) bool {
+// readsVariablesByName reports whether the scope at pos reaches its variables
+// by name (extract(), compact(), $$name, include, …), so that which of them it
+// reads or writes can't be told.
+func readsVariablesByName(doc *scope.Document, pos textpos.Position) bool {
 	s := doc.ScopeAt(pos)
-	return s != nil && tainted[s]
+	return s != nil && s.AccessesVariablesByName
 }
 
 func isAmpersand(kind token.Kind) bool {
