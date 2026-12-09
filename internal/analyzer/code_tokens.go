@@ -49,6 +49,11 @@ func (t codeTokens) line(n int) string {
 	return t.src[t.lines[n]:t.lineEnd(n)]
 }
 
+func (t codeTokens) lineOf(offset uint32) int {
+	line, _ := t.lines.Position(offset)
+	return line
+}
+
 // lineEnd is the offset of the end of line n, before its newline.
 func (t codeTokens) lineEnd(n int) int {
 	if n+1 < len(t.lines) {

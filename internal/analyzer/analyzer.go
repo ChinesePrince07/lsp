@@ -1394,11 +1394,6 @@ func findWordEdits(line string, lineNum int, oldWord, newWord string) []protocol
 func (a *Analyzer) GetCodeActions(uri, source string, params protocol.CodeActionParams) []protocol.CodeAction {
 	actions := make([]protocol.CodeAction, 0)
 
-	parseResult := parser.New().Parse(source)
-	if parseResult == nil {
-		return actions
-	}
-
 	tree, file := sourcectx.IndexedTree(a.index, uri, source)
 
 	actions = append(actions, a.unknownClassCodeActions(uri, source, tree, file, params)...)
@@ -1406,7 +1401,7 @@ func (a *Analyzer) GetCodeActions(uri, source string, params protocol.CodeAction
 	actions = append(actions, IgnoreDiagnosticActions(uri, source, params)...)
 	lexed := lexer.Lex(source, token.Latest)
 	toks := newCodeTokens(source, lexed)
-	if action := a.generateConstructorCodeAction(uri, toks, parseResult, params.Context.Only, params.Range.Start); action != nil {
+	if action := a.generateConstructorCodeAction(uri, toks, tree, params.Context.Only, params.Range.Start); action != nil {
 		actions = append(actions, *action)
 	}
 	actions = append(actions, a.generateGetterSetterCodeActions(uri, source, file, params.Context.Only, params.Range.Start)...)
