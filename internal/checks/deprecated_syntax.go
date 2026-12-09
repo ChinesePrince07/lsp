@@ -4,6 +4,9 @@ import (
 	"strings"
 
 	"github.com/Tusk-PHP/lsp/internal/parser"
+	"github.com/Tusk-PHP/lsp/internal/php/ast"
+	"github.com/Tusk-PHP/lsp/internal/php/lexer"
+	"github.com/Tusk-PHP/lsp/internal/php/token"
 	"github.com/Tusk-PHP/lsp/internal/rule"
 	"github.com/Tusk-PHP/lsp/internal/symbols"
 )
@@ -21,7 +24,7 @@ type DeprecatedSyntaxRule struct {
 	// PHPVersion is the project's lowest supported PHP major.minor; a
 	// deprecation from a later version isn't reported. Empty reports all.
 	PHPVersion string
-	// Shared, when set, shares the file's tokens with the other rules.
+	// Shared, when set, shares the file's syntax tree with the other rules.
 	Shared *Shared
 }
 
@@ -31,20 +34,10 @@ func (r *DeprecatedSyntaxRule) Check(file *parser.FileNode, source string, _ *sy
 	if file == nil || r.PHPVersion != "" && compareBuiltinVersionsStrings(r.PHPVersion, "8.4") < 0 {
 		return nil
 	}
-	s := &syntaxScan{rule: r, toks: r.Shared.significantTokens(source)}
-	s.run()
+	s := &syntaxScan{rule: r, syntax: r.Shared.tree(source, file.Grammar)}
+	s.walk(s.syntax.tree, syntaxContext{})
 	return s.findings
 }
-
-type syntaxFrameKind uint8
-
-const (
-	frameBlock    syntaxFrameKind = iota // any other `{ … }`
-	frameClass                           // a class, interface, trait or enum body
-	frameFunction                        // a function, method or closure body
-	frameArrow                           // an arrow function's expression
-	frameFinally                         // a `finally` block
-)
 
 // Special methods whose body the rule looks into.
 const (
@@ -54,565 +47,340 @@ const (
 	methodDebugInfo
 )
 
-type syntaxFrame struct {
-	kind syntaxFrameKind
-	// depth is the nesting depth inside the frame's `{`, or, for an arrow
-	// function, the depth its `=>` is at.
-	depth int
-	// classKind is "class", "interface", "trait" or "enum" for a class body.
+// syntaxContext is where a node is.
+type syntaxContext struct {
+	// function is set inside a function, method, closure or arrow function,
+	// and arrow inside an arrow function, where nothing can return.
+	function, arrow bool
+	// method is the special method the innermost function is, if any.
+	method int
+	// yielded points at whether the innermost function has been reported as
+	// a generator.
+	yielded *bool
+	// finally is set in a `finally` block of the innermost function, or of
+	// the file's top level.
+	finally bool
+	// classKind is "class", "interface", "trait" or "enum" among a class-like's
+	// members.
 	classKind string
-	method    int
-	yielded   bool
-}
-
-// pendingDecl is a class-like or function seen whose body hasn't opened yet.
-type pendingDecl struct {
-	kind      syntaxFrameKind // frameClass or frameFunction; zero when none
-	depth     int
-	classKind string
-	method    int
-	arrow     bool
 }
 
 type syntaxScan struct {
 	rule     *DeprecatedSyntaxRule
-	toks     []parser.Token
-	frames   []syntaxFrame
-	pending  pendingDecl
-	depth    int
+	syntax   *fileSyntax
 	findings []Finding
-	// args is reused by every call to arguments.
-	args []argRange
 }
 
-func (s *syntaxScan) report(from, to int, since, message string) {
+func (s *syntaxScan) report(span ast.Span, since, message string) {
 	if s.rule.PHPVersion != "" && compareBuiltinVersionsStrings(s.rule.PHPVersion, since) < 0 {
 		return
 	}
-	start, end := s.toks[from], s.toks[to]
-	s.findings = append(s.findings, Finding{
-		StartLine: start.Line,
-		StartCol:  start.Column,
-		EndLine:   end.Line,
-		EndCol:    end.Column + len(end.Value),
-		Severity:  rule.SeverityWarning,
-		Code:      rule.Deprecated,
-		Message:   message,
-		Tags:      []Tag{TagDeprecated},
-	})
+	s.findings = append(s.findings, s.syntax.at(span, Finding{
+		Severity: rule.SeverityWarning,
+		Code:     rule.Deprecated,
+		Message:  message,
+		Tags:     []Tag{TagDeprecated},
+	}))
 }
 
-func (s *syntaxScan) top() *syntaxFrame {
-	if len(s.frames) == 0 {
-		return nil
-	}
-	return &s.frames[len(s.frames)-1]
+func (s *syntaxScan) children(n ast.Node, ctx syntaxContext) {
+	ast.Children(n, func(c ast.Node) { s.walk(c, ctx) })
 }
 
-func (s *syntaxScan) inClassBody() bool {
-	f := s.top()
-	return f != nil && f.kind == frameClass && f.depth == s.depth
-}
-
-// inDeclarationScope reports whether the code is at the top level of the
-// file or of a namespace block, where `use` imports and `const` declares a
-// global constant.
-func (s *syntaxScan) inDeclarationScope() bool {
-	for _, f := range s.frames {
-		if f.kind != frameBlock {
-			return false
+func (s *syntaxScan) walk(n ast.Node, ctx syntaxContext) {
+	switch n := n.(type) {
+	case *ast.ClassDecl:
+		s.classLike(n.Name, "class")
+		if n.Args != nil {
+			s.walk(n.Args, ctx) // an anonymous class's arguments
 		}
-	}
-	return true
-}
-
-// enclosingFunction returns the innermost function or arrow function frame.
-func (s *syntaxScan) enclosingFunction() *syntaxFrame {
-	for i := len(s.frames) - 1; i >= 0; i-- {
-		if k := s.frames[i].kind; k == frameFunction || k == frameArrow {
-			return &s.frames[i]
-		}
-	}
-	return nil
-}
-
-// inFinally reports whether the code is in a `finally` block of the current
-// function; one of an enclosing function doesn't count.
-func (s *syntaxScan) inFinally() bool {
-	for i := len(s.frames) - 1; i >= 0; i-- {
-		switch s.frames[i].kind {
-		case frameFinally:
-			return true
-		case frameFunction, frameArrow, frameClass:
-			return false
-		}
-	}
-	return false
-}
-
-func (s *syntaxScan) kind(i int) parser.TokenKind {
-	if i < 0 || i >= len(s.toks) {
-		return parser.TokenEOF
-	}
-	return s.toks[i].Kind
-}
-
-// is reports whether the token at i is word, ignoring case.
-func (s *syntaxScan) is(i int, word string) bool {
-	return i >= 0 && i < len(s.toks) && strings.EqualFold(s.toks[i].Value, word)
-}
-
-func (s *syntaxScan) lower(i int) string {
-	if i < 0 || i >= len(s.toks) {
-		return ""
-	}
-	return strings.ToLower(s.toks[i].Value)
-}
-
-// afterMember reports whether the token at i follows `->`, `?->` or `::`, or
-// is the last part of a namespace-qualified name (`Foo\define`).
-func (s *syntaxScan) afterMember(i int) bool {
-	switch s.kind(i - 1) {
-	case parser.TokenArrow, parser.TokenDoubleColon:
-		return true
-	case parser.TokenBackslash:
-		return s.kind(i-2) == parser.TokenIdentifier
-	}
-	return false
-}
-
-// endArrows closes the arrow functions the token at i ends: a `;` or `,` at
-// their own depth, or a closing bracket that leaves it.
-func (s *syntaxScan) endArrows(i int) {
-	for f := s.top(); f != nil && f.kind == frameArrow; f = s.top() {
-		switch s.kind(i) {
-		case parser.TokenSemicolon, parser.TokenComma:
-			if s.depth > f.depth {
-				return
+		s.members(n.Members, "class")
+		return
+	case *ast.InterfaceDecl:
+		s.classLike(n.Name, "interface")
+		s.members(n.Members, "interface")
+		return
+	case *ast.TraitDecl:
+		s.classLike(n.Name, "trait")
+		s.members(n.Members, "trait")
+		return
+	case *ast.EnumDecl:
+		s.classLike(n.Name, "enum")
+		s.members(n.Members, "enum")
+		return
+	case *ast.FunctionDecl:
+		if n.Name != nil {
+			switch lower := strings.ToLower(s.syntax.text(n.Name)); lower {
+			case "let", "is":
+				s.report(n.Name.Span, "8.6", reservedNameMessage(lower, "function name"))
+			case "readonly":
+				s.report(n.Name.Span, "8.6", `A function called "readonly" is deprecated since PHP 8.6, readonly is a keyword`)
 			}
-		case parser.TokenCloseParen, parser.TokenCloseBracket, parser.TokenCloseBrace:
-			if s.depth > f.depth {
-				return
+		}
+		s.children(n, syntaxContext{function: true})
+		return
+	case *ast.Closure:
+		s.children(n, syntaxContext{function: true})
+		return
+	case *ast.ArrowFunction:
+		s.children(n, syntaxContext{function: true, arrow: true})
+		return
+	case *ast.Try:
+		s.walk(n.Body, ctx)
+		for _, c := range n.Catches {
+			s.walk(c, ctx)
+		}
+		if n.Finally != nil {
+			finally := ctx
+			finally.finally = true
+			s.walk(n.Finally, finally)
+		}
+		return
+	case *ast.Return:
+		s.returns(n, ctx)
+	case *ast.Yield, *ast.YieldFrom:
+		s.yields(n, ctx)
+	case *ast.Const:
+		if !ctx.function {
+			for _, item := range n.Items {
+				s.constantName(item.Name, "")
 			}
-		default:
+		}
+	case *ast.Use:
+		if !ctx.function {
+			s.imports(n)
+		}
+	case *ast.Call:
+		if c, ok := n.Callee.(*ast.ConstFetch); ok && c.Name != nil {
+			s.globalCall(c.Name, n.Args)
+			if n.Args != nil {
+				s.walk(n.Args, ctx)
+			}
 			return
 		}
-		s.frames = s.frames[:len(s.frames)-1]
+	case *ast.ConstFetch:
+		s.constant(n.Name)
 	}
+	s.children(n, ctx)
 }
 
-func (s *syntaxScan) run() {
-	for i := 0; i < len(s.toks); i++ {
-		s.endArrows(i)
-		tok := s.toks[i]
-		switch tok.Kind {
-		case parser.TokenOpenParen, parser.TokenOpenBracket:
-			s.depth++
-		case parser.TokenCloseParen, parser.TokenCloseBracket:
-			s.depth--
-			s.dropPending()
-			if tok.Kind == parser.TokenCloseParen && s.pending.kind == frameFunction && !s.pending.arrow &&
-				s.depth == s.pending.depth && s.pending.method == methodDebugInfo {
-				s.checkDebugInfoType(i + 1)
-			}
-		case parser.TokenOpenBrace:
-			frame := syntaxFrame{kind: frameBlock}
-			if s.pending.kind != 0 && !s.pending.arrow && s.depth == s.pending.depth {
-				frame = syntaxFrame{kind: s.pending.kind, classKind: s.pending.classKind, method: s.pending.method}
-				s.pending = pendingDecl{}
-			} else if s.is(i-1, "finally") {
-				frame.kind = frameFinally
-			}
-			s.depth++
-			frame.depth = s.depth
-			s.frames = append(s.frames, frame)
-		case parser.TokenCloseBrace:
-			if f := s.top(); f != nil && f.depth == s.depth {
-				s.frames = s.frames[:len(s.frames)-1]
-			}
-			s.depth--
-			s.dropPending()
-		case parser.TokenSemicolon:
-			if s.pending.kind != 0 && s.depth == s.pending.depth {
-				s.pending = pendingDecl{} // an abstract or interface method
-			}
-		case parser.TokenDoubleArrow:
-			if s.pending.arrow && s.depth == s.pending.depth {
-				s.frames = append(s.frames, syntaxFrame{kind: frameArrow, depth: s.depth})
-				s.pending = pendingDecl{}
-			}
-		case parser.TokenClass, parser.TokenInterface, parser.TokenTrait, parser.TokenEnum:
-			s.classLike(i)
-		case parser.TokenFunction:
-			s.functionDecl(i)
-		case parser.TokenConst:
-			i = s.constants(i)
-		case parser.TokenUse:
-			i = s.imports(i)
-		case parser.TokenReturn:
-			s.returns(i)
-		case parser.TokenIdentifier:
-			s.identifier(i)
-		}
-	}
-}
-
-// dropPending forgets a declaration whose bracket closed before its body
-// opened, which means it wasn't a declaration.
-func (s *syntaxScan) dropPending() {
-	if s.pending.kind != 0 && s.depth < s.pending.depth {
-		s.pending = pendingDecl{}
-	}
-}
-
-func (s *syntaxScan) classLike(i int) {
-	if s.afterMember(i) {
-		return // Foo::class, $object->class
-	}
-	switch s.kind(i + 1) {
-	case parser.TokenIdentifier, parser.TokenOpenBrace, parser.TokenOpenParen, parser.TokenExtends, parser.TokenImplements:
-	default:
-		return // a named argument, `class: …`, or a name that isn't a declaration
-	}
-	kind := s.lower(i)
-	if s.kind(i) == parser.TokenEnum && (s.kind(i+1) != parser.TokenIdentifier ||
-		s.kind(i+2) != parser.TokenOpenBrace && s.kind(i+2) != parser.TokenColon && !s.is(i+2, "implements")) {
-		return // `enum` used as a name
-	}
-	s.pending = pendingDecl{kind: frameClass, depth: s.depth, classKind: kind}
-	prev := i - 1
-	for s.kind(prev) == parser.TokenReadonly || s.kind(prev) == parser.TokenFinal || s.kind(prev) == parser.TokenAbstract {
-		prev--
-	}
-	if s.kind(prev) == parser.TokenNew || s.kind(i+1) != parser.TokenIdentifier {
+// classLike reports a class-like named `let`, `is` or `_`.
+func (s *syntaxScan) classLike(name *ast.Identifier, kind string) {
+	if name == nil {
 		return // an anonymous class
 	}
-	name := s.toks[i+1].Value
-	switch lower := strings.ToLower(name); {
-	case lower == "let" || lower == "is":
-		s.report(i+1, i+1, "8.6", reservedNameMessage(lower, kind+" name"))
-	case name == "_":
-		s.report(i+1, i+1, "8.4", `Using "_" as a class name is deprecated since PHP 8.4`)
+	switch text := s.syntax.text(name); strings.ToLower(text) {
+	case "let", "is":
+		s.report(name.Span, "8.6", reservedNameMessage(strings.ToLower(text), kind+" name"))
+	case "_":
+		s.report(name.Span, "8.4", `Using "_" as a class name is deprecated since PHP 8.4`)
 	}
 }
 
-func (s *syntaxScan) functionDecl(i int) {
-	isMethod := s.inClassBody()
-	name := i + 1
-	if s.kind(name) == parser.TokenAmpersand {
-		name++
+// members walks a class-like's members: a constant may not be called
+// `namespace`, and the methods are functions of their own.
+func (s *syntaxScan) members(members []ast.Member, classKind string) {
+	inClass := syntaxContext{classKind: classKind}
+	for _, m := range members {
+		switch m := m.(type) {
+		case *ast.ClassConst:
+			for _, item := range m.Items {
+				s.constantName(item.Name, classKind)
+			}
+		case *ast.EnumCase:
+			// An enum case is one of the enum's constants to PHP.
+			s.constantName(m.Name, classKind)
+		case *ast.Method:
+			s.method(m)
+			continue
+		}
+		s.walk(m, inClass)
 	}
-	arrow := s.is(i, "fn")
-	p := pendingDecl{kind: frameFunction, depth: s.depth, arrow: arrow}
-	if !arrow && s.kind(name+1) == parser.TokenOpenParen && s.kind(name) != parser.TokenOpenParen {
-		lower := s.lower(name)
-		switch {
-		case isMethod && lower == "__construct":
-			p.method = methodConstructor
-		case isMethod && lower == "__destruct":
-			p.method = methodDestructor
-		case isMethod && lower == "__debuginfo":
-			p.method = methodDebugInfo
-		case !isMethod && (lower == "let" || lower == "is"):
-			s.report(name, name, "8.6", reservedNameMessage(lower, "function name"))
-		case !isMethod && lower == "readonly":
-			s.report(name, name, "8.6", `A function called "readonly" is deprecated since PHP 8.6, readonly is a keyword`)
+}
+
+func (s *syntaxScan) method(m *ast.Method) {
+	ctx := syntaxContext{function: true, yielded: new(bool)}
+	if m.Name != nil {
+		switch strings.ToLower(s.syntax.text(m.Name)) {
+		case "__construct":
+			ctx.method = methodConstructor
+		case "__destruct":
+			ctx.method = methodDestructor
+		case "__debuginfo":
+			ctx.method = methodDebugInfo
+			s.debugInfoType(m.ReturnType)
 		}
 	}
-	s.pending = p
+	s.children(m, ctx)
 }
 
-// checkDebugInfoType reports `?array` and `array|null` as __debugInfo()'s
-// return type, starting at the token after its parameter list.
-func (s *syntaxScan) checkDebugInfoType(i int) {
-	if s.kind(i) != parser.TokenColon {
+// debugInfoType reports `?array` and `array|null` as __debugInfo()'s return
+// type.
+func (s *syntaxScan) debugInfoType(t ast.Type) {
+	nullable := false
+	switch t := t.(type) {
+	case *ast.NullableType:
+		nullable = s.namesType(t.Inner, "array")
+	case *ast.UnionType:
+		nullable = len(t.Types) == 2 &&
+			(s.namesType(t.Types[0], "array") && s.namesType(t.Types[1], "null") ||
+				s.namesType(t.Types[0], "null") && s.namesType(t.Types[1], "array"))
+	}
+	if nullable {
+		s.report(t.Bounds(), "8.6", "A nullable return type for __debugInfo() is deprecated since PHP 8.6, declare array and return an empty array instead of null")
+	}
+}
+
+func (s *syntaxScan) namesType(t ast.Type, name string) bool {
+	named, ok := t.(*ast.NamedType)
+	return ok && named.Name != nil && strings.EqualFold(strings.TrimPrefix(s.syntax.text(named.Name), `\`), name)
+}
+
+// constantName reports a global constant (classKind "") called `let`, `is`
+// or `_`, and a class constant called `namespace`.
+func (s *syntaxScan) constantName(name *ast.Identifier, classKind string) {
+	if name == nil {
 		return
 	}
-	start, end := i+1, i+1
-	for end < len(s.toks) && s.kind(end) != parser.TokenOpenBrace && s.kind(end) != parser.TokenSemicolon {
-		end++
-	}
-	var b strings.Builder
-	for j := start; j < end; j++ {
-		b.WriteString(strings.ToLower(strings.TrimPrefix(s.toks[j].Value, "\\")))
-	}
-	switch b.String() {
-	case "?array", "array|null", "null|array":
-		s.report(start, end-1, "8.6", "A nullable return type for __debugInfo() is deprecated since PHP 8.6, declare array and return an empty array instead of null")
-	}
-}
-
-// constants reads a `const` declaration and returns the index of its last
-// token. A global constant may not be called `let`, `is` or `_`; a class
-// constant may not be called `namespace`.
-func (s *syntaxScan) constants(i int) int {
-	global := s.inDeclarationScope()
-	var classKind string
-	if !global {
-		if !s.inClassBody() {
-			return i
-		}
-		classKind = s.top().classKind
-	}
-	depth := 0
-	nameAt := -1
-	j := i + 1
-	for ; j < len(s.toks); j++ {
-		switch s.kind(j) {
-		case parser.TokenOpenParen, parser.TokenOpenBracket, parser.TokenOpenBrace:
-			depth++
-		case parser.TokenCloseParen, parser.TokenCloseBracket, parser.TokenCloseBrace:
-			depth--
-			if depth < 0 {
-				return j - 1
-			}
-		case parser.TokenEquals:
-			if depth == 0 && nameAt < 0 {
-				nameAt = j - 1
-				s.constantName(nameAt, global, classKind)
-			}
-		case parser.TokenComma:
-			if depth == 0 {
-				nameAt = -1
-			}
-		case parser.TokenSemicolon:
-			if depth == 0 {
-				return j
-			}
-		}
-	}
-	return j - 1
-}
-
-func (s *syntaxScan) constantName(i int, global bool, classKind string) {
-	name := s.toks[i].Value
-	lower := strings.ToLower(name)
+	text := s.syntax.text(name)
+	lower := strings.ToLower(text)
 	switch {
-	case global && (lower == "let" || lower == "is"):
-		s.report(i, i, "8.6", reservedNameMessage(lower, "constant name"))
-	case global && name == "_":
-		s.report(i, i, "8.6", `Using "_" as a constant name is deprecated since PHP 8.6`)
-	case !global && lower == "namespace":
-		s.report(i, i, "8.6", "Declaring "+article(classKind)+" "+classKind+` constant called "namespace" is deprecated since PHP 8.6`)
+	case classKind == "" && (lower == "let" || lower == "is"):
+		s.report(name.Span, "8.6", reservedNameMessage(lower, "constant name"))
+	case classKind == "" && text == "_":
+		s.report(name.Span, "8.6", `Using "_" as a constant name is deprecated since PHP 8.6`)
+	case classKind != "" && lower == "namespace":
+		s.report(name.Span, "8.6", "Declaring "+article(classKind)+" "+classKind+` constant called "namespace" is deprecated since PHP 8.6`)
 	}
 }
 
-// imports reads a `use` import and returns the index of its last token. The
-// name it imports, its alias or else its last segment, may not be `let` or
-// `is`, nor `_` for a class or constant.
-func (s *syntaxScan) imports(i int) int {
-	if !s.inDeclarationScope() || s.kind(i-1) == parser.TokenCloseParen || s.kind(i+1) == parser.TokenOpenParen {
-		return i
-	}
-	kind := "class"
-	j := i + 1
-	if k := s.lower(j); s.kind(j) == parser.TokenFunction || k == "const" {
-		kind, j = k, j+1
-	}
-	itemKind, last := kind, -1
-	for ; j < len(s.toks); j++ {
-		switch s.kind(j) {
-		case parser.TokenIdentifier:
-			if s.is(j, "as") && s.kind(j+1) == parser.TokenIdentifier {
-				j++
-			}
-			last = j
-		case parser.TokenFunction, parser.TokenConst:
-			itemKind = s.lower(j) // inside a group: `use Foo\{function bar}`
-		case parser.TokenBackslash:
-			last = -1
-		case parser.TokenOpenBrace:
-			last = -1
-		case parser.TokenComma, parser.TokenCloseBrace, parser.TokenSemicolon:
-			if last >= 0 {
-				s.importedName(last, itemKind)
-			}
-			last, itemKind = -1, kind
-			if s.kind(j) == parser.TokenSemicolon {
-				return j
-			}
+// imports checks the names a `use` imports, its alias or else its last
+// segment: none may be `let` or `is`, nor `_` for a class or constant.
+func (s *syntaxScan) imports(n *ast.Use) {
+	for _, item := range n.Items {
+		var span ast.Span
+		switch {
+		case item.Alias != nil:
+			span = item.Alias.Span
+		case item.Name != nil:
+			name := s.syntax.text(item.Name)
+			span = ast.Span{Start: item.Name.End - uint32(len(lexer.LastSegment(name))), End: item.Name.End}
 		default:
-			return j - 1
+			continue
 		}
-	}
-	return j - 1
-}
-
-func (s *syntaxScan) importedName(i int, kind string) {
-	name := s.toks[i].Value
-	lower := strings.ToLower(name)
-	switch {
-	case lower == "let" || lower == "is":
-		s.report(i, i, "8.6", reservedNameMessage(lower, importNoun[kind]))
-	case name == "_" && kind == "class":
-		s.report(i, i, "8.4", `Using "_" as a class name is deprecated since PHP 8.4`)
-	case name == "_" && kind == "const":
-		s.report(i, i, "8.6", `Using "_" as a constant name is deprecated since PHP 8.6`)
+		name := span.Text(s.syntax.src)
+		lower := strings.ToLower(name)
+		switch {
+		case lower == "let" || lower == "is":
+			s.report(span, "8.6", reservedNameMessage(lower, importNoun[item.Kind]))
+		case name == "_" && item.Kind == token.Use:
+			s.report(span, "8.4", `Using "_" as a class name is deprecated since PHP 8.4`)
+		case name == "_" && item.Kind == token.Const:
+			s.report(span, "8.6", `Using "_" as a constant name is deprecated since PHP 8.6`)
+		}
 	}
 }
 
 // returns reports a `return` in a `finally` block, and one with a value in a
 // constructor or destructor.
-func (s *syntaxScan) returns(i int) {
-	if s.afterMember(i) {
-		return // a property or constant called `return`: $this->return, Foo::RETURN
+func (s *syntaxScan) returns(n *ast.Return, ctx syntaxContext) {
+	keyword := ast.Span{Start: n.Start, End: n.Start + uint32(len("return"))}
+	if ctx.finally {
+		s.report(keyword, "8.6", "Returning from a finally block is deprecated since PHP 8.6, it discards the exception or the value returned by the try block")
 	}
-	if s.inFinally() {
-		s.report(i, i, "8.6", "Returning from a finally block is deprecated since PHP 8.6, it discards the exception or the value returned by the try block")
-	}
-	f := s.enclosingFunction()
-	if f == nil || f.kind != frameFunction || f.method == methodOther || f.method == methodDebugInfo ||
-		s.kind(i+1) == parser.TokenSemicolon {
+	if n.Value == nil || ctx.arrow || ctx.method != methodConstructor && ctx.method != methodDestructor {
 		return
 	}
-	end := s.statementEnd(i + 1)
-	what := "constructor"
-	if f.method == methodDestructor {
-		what = "destructor"
-	}
-	s.report(i, end, "8.6", "Returning a value from a "+what+" is deprecated since PHP 8.6")
+	s.report(ast.Span{Start: n.Start, End: s.statementEnd(n)}, "8.6", "Returning a value from a "+methodNoun(ctx.method)+" is deprecated since PHP 8.6")
 }
 
-// statementEnd returns the index of the last token before the `;` that ends
-// the statement starting at i.
-func (s *syntaxScan) statementEnd(i int) int {
-	depth := 0
-	for j := i; j < len(s.toks); j++ {
-		switch s.kind(j) {
-		case parser.TokenOpenParen, parser.TokenOpenBracket, parser.TokenOpenBrace:
-			depth++
-		case parser.TokenCloseParen, parser.TokenCloseBracket, parser.TokenCloseBrace:
-			depth--
-			if depth < 0 {
-				return j - 1
-			}
-		case parser.TokenSemicolon, parser.TokenEOF:
-			if depth == 0 {
-				return j - 1
-			}
+// statementEnd returns where a statement's last token before its `;` or `?>`
+// ends.
+func (s *syntaxScan) statementEnd(n ast.Stmt) uint32 {
+	span := n.Bounds()
+	tokens := tokensWithin(s.rule.Shared.lex(s.syntax.src), span.Start, span.End)
+	for i := len(tokens) - 1; i >= 0; i-- {
+		switch kind := tokens[i].Kind; {
+		case kind.IsTrivia(), kind == token.Semicolon, kind == token.CloseTag:
+		default:
+			return tokens[i].End
 		}
 	}
-	return len(s.toks) - 1
+	return span.End
 }
 
-func (s *syntaxScan) identifier(i int) {
-	tok := s.toks[i]
-	if len(tok.Value) < 4 || len(tok.Value) > 18 {
-		return // shorter or longer than every name below
-	}
-	switch {
-	case s.is(i, "case"):
-		// An enum case is one of the enum's constants to PHP.
-		if s.inClassBody() && s.top().classKind == "enum" && s.kind(i+1) == parser.TokenIdentifier {
-			s.constantName(i+1, false, "enum")
-		}
-	case s.is(i, "yield"):
-		if f := s.enclosingFunction(); f != nil && f.kind == frameFunction && !f.yielded &&
-			(f.method == methodConstructor || f.method == methodDestructor) {
-			f.yielded = true
-			what := "constructor"
-			if f.method == methodDestructor {
-				what = "destructor"
-			}
-			s.report(i, i, "8.6", "Making a "+what+" a generator with yield is deprecated since PHP 8.6")
-		}
-	case s.is(i, "define"):
-		if s.globalCall(i) {
-			s.defineCall(i)
-		}
-	case s.is(i, "class_alias"):
-		if s.globalCall(i) {
-			if args := s.arguments(i + 1); len(args) >= 2 {
-				s.reservedStringName(args[1], "class alias")
-			}
-		}
-	case tok.Value == "SORT_LOCALE_STRING":
-		if !s.afterMember(i) &&
-			s.kind(i+1) != parser.TokenOpenParen && s.kind(i-1) != parser.TokenFunction &&
-			!s.is(i-1, "case") {
-			s.report(i, i, "8.6", "SORT_LOCALE_STRING is deprecated since PHP 8.6, use one of Collator's sort methods instead")
-		}
-	}
-}
-
-// globalCall reports whether the name at i is called as a global function.
-func (s *syntaxScan) globalCall(i int) bool {
-	return s.kind(i+1) == parser.TokenOpenParen && !s.afterMember(i) &&
-		s.kind(i-1) != parser.TokenFunction && s.kind(i-1) != parser.TokenNew
-}
-
-// argRange is the first and last token of one call argument.
-type argRange struct{ from, to int }
-
-// arguments splits the call arguments in the parentheses opening at open. It
-// returns nil for a first-class callable or partial application, `f(...)`.
-// The slice is valid until the next call.
-func (s *syntaxScan) arguments(open int) []argRange {
-	args := s.args[:0]
-	depth, from := 0, open+1
-	for j := open + 1; j < len(s.toks); j++ {
-		switch s.kind(j) {
-		case parser.TokenOpenParen, parser.TokenOpenBracket, parser.TokenOpenBrace:
-			depth++
-		case parser.TokenCloseParen, parser.TokenCloseBracket, parser.TokenCloseBrace:
-			if depth == 0 {
-				if j > from {
-					args = append(args, argRange{from, j - 1})
-				}
-				s.args = args
-				return args
-			}
-			depth--
-		case parser.TokenComma:
-			if depth == 0 {
-				args = append(args, argRange{from, j - 1})
-				from = j + 1
-			}
-		case parser.TokenSemicolon:
-			return nil
-		}
-	}
-	return nil
-}
-
-func (s *syntaxScan) defineCall(i int) {
-	args := s.arguments(i + 1)
-	if len(args) == 0 {
+// yields reports the first yield that makes a constructor or destructor a
+// generator.
+func (s *syntaxScan) yields(n ast.Node, ctx syntaxContext) {
+	if ctx.arrow || ctx.yielded == nil || *ctx.yielded || ctx.method != methodConstructor && ctx.method != methodDestructor {
 		return
 	}
-	s.reservedStringName(args[0], "constant name")
-	if a := args[0]; a.from == a.to && s.unquoted(a.from) == "_" {
-		s.report(a.from, a.to, "8.6", `Using "_" as a constant name is deprecated since PHP 8.6`)
+	*ctx.yielded = true
+	start := n.Bounds().Start
+	s.report(ast.Span{Start: start, End: start + uint32(len("yield"))}, "8.6", "Making a "+methodNoun(ctx.method)+" a generator with yield is deprecated since PHP 8.6")
+}
+
+func methodNoun(method int) string {
+	if method == methodDestructor {
+		return "destructor"
 	}
-	if len(args) >= 3 {
-		s.report(args[2].from, args[2].to, "8.6", "define()'s third argument is deprecated since PHP 8.6: case-insensitive constants are no longer supported, so it is ignored; remove it")
+	return "constructor"
+}
+
+// globalCall checks a call to define() or class_alias(), unqualified or
+// fully qualified.
+func (s *syntaxScan) globalCall(name *ast.Name, args *ast.ArgList) {
+	if args == nil || args.RestPlaceholder || name.Kind != token.Identifier && name.Kind != token.NameFullyQualified {
+		return
+	}
+	switch strings.ToLower(strings.TrimPrefix(s.syntax.text(name), `\`)) {
+	case "define":
+		if len(args.Args) == 0 {
+			return
+		}
+		s.reservedStringName(args.Args[0], "constant name")
+		if value, ok := s.stringArgument(args.Args[0]); ok && value == "_" {
+			s.report(args.Args[0].Span, "8.6", `Using "_" as a constant name is deprecated since PHP 8.6`)
+		}
+		if len(args.Args) >= 3 {
+			s.report(args.Args[2].Span, "8.6", "define()'s third argument is deprecated since PHP 8.6: case-insensitive constants are no longer supported, so it is ignored; remove it")
+		}
+	case "class_alias":
+		if len(args.Args) >= 2 {
+			s.reservedStringName(args.Args[1], "class alias")
+		}
 	}
 }
 
 // reservedStringName reports a string literal argument naming `let` or `is`.
-func (s *syntaxScan) reservedStringName(a argRange, what string) {
-	if a.from != a.to {
-		return
-	}
-	if lower := strings.ToLower(s.unquoted(a.from)); lower == "let" || lower == "is" {
-		s.report(a.from, a.to, "8.6", reservedNameMessage(lower, what))
+func (s *syntaxScan) reservedStringName(arg *ast.Arg, what string) {
+	value, ok := s.stringArgument(arg)
+	if lower := strings.ToLower(value); ok && (lower == "let" || lower == "is") {
+		s.report(arg.Span, "8.6", reservedNameMessage(lower, what))
 	}
 }
 
-// unquoted returns a plain string literal's value, or "" for anything else.
-func (s *syntaxScan) unquoted(i int) string {
-	if s.kind(i) != parser.TokenStringLiteral {
-		return ""
+// stringArgument returns the value of a positional argument that is a plain
+// string literal.
+func (s *syntaxScan) stringArgument(arg *ast.Arg) (string, bool) {
+	if arg == nil || arg.Name != nil || arg.Unpack || arg.Placeholder || arg.Value == nil {
+		return "", false
 	}
-	v := s.toks[i].Value
-	if len(v) < 2 || (v[0] != '\'' && v[0] != '"') || v[len(v)-1] != v[0] {
-		return ""
+	return s.syntax.stringLiteral(arg.Value)
+}
+
+// constant reports SORT_LOCALE_STRING, unqualified or fully qualified.
+func (s *syntaxScan) constant(name *ast.Name) {
+	const deprecated = "SORT_LOCALE_STRING"
+	if name == nil || name.Kind != token.Identifier && name.Kind != token.NameFullyQualified ||
+		strings.TrimPrefix(s.syntax.text(name), `\`) != deprecated {
+		return
 	}
-	return v[1 : len(v)-1]
+	s.report(ast.Span{Start: name.End - uint32(len(deprecated)), End: name.End}, "8.6", "SORT_LOCALE_STRING is deprecated since PHP 8.6, use one of Collator's sort methods instead")
 }
 
 // importNoun is what a `use` import of each kind names.
-var importNoun = map[string]string{"class": "class name", "function": "function name", "const": "constant name"}
+var importNoun = map[token.Kind]string{token.Use: "class name", token.Function: "function name", token.Const: "constant name"}
 
 // reservedNameMessage says that `let` or `is` is used as what, such as
 // "class name".

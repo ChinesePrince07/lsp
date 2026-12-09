@@ -233,3 +233,25 @@ class let {}
 		t.Fatalf("no version should report every deprecation, got %v", got)
 	}
 }
+
+// PHP's keywords are case-insensitive, and a constant is read in a switch
+// case like anywhere else.
+func TestDeprecatedSyntaxReadsKeywordsInAnyCase(t *testing.T) {
+	src := `<?php
+FUNCTION let() {}
+Class Is {}
+Final CLASS A {
+    PUBLIC FUNCTION __Construct() { RETURN 1; }
+}
+switch ($flags) {
+    case SORT_LOCALE_STRING:
+        break;
+}
+`
+	expectFindings(t, deprecatedSyntax(t, "8.6", src), []string{
+		`2: let | Using "let" as a function name is deprecated since PHP 8.6, it is reserved for a future keyword`,
+		`3: Is | Using "is" as a class name is deprecated since PHP 8.6, it is reserved for a future keyword`,
+		"5: RETURN 1 | Returning a value from a constructor is deprecated since PHP 8.6",
+		"8: SORT_LOCALE_STRING | SORT_LOCALE_STRING is deprecated since PHP 8.6, use one of Collator's sort methods instead",
+	})
+}
