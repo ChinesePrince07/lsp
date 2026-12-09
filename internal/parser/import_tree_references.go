@@ -13,15 +13,17 @@ import (
 // function, a constant), and by the types and code in its doc comments and
 // in `/* @var … */` comments. lexed returns src's tokens from php/lexer. It is
 // called only when the tree can't answer alone: for those comments, which
-// the tree doesn't keep, or for every name when the tree has parse errors,
-// since a broken file's tree may have left out code that names an import.
+// the tree doesn't keep, or for every name when the tree may have left out
+// code that names an import. A broken file's tree may, and so does one read
+// with PHP 7.4's grammar, where an attribute (`#[Route('/')]`, which PHP 8
+// reads) is a comment.
 func ImportReferencesOf(src string, tree *ast.File, uses []UseNode, lexed func() []lexer.Token) ImportReferences {
 	c := newImportCollector(uses)
 	c.phpLexer = true
 	if c.pending == 0 || tree == nil {
 		return ImportReferences{used: c.used}
 	}
-	if len(tree.Errors) > 0 {
+	if len(tree.Errors) > 0 || tree.Version < token.PHP80 && strings.Contains(src, "#[") {
 		c.collectLexed(src, lexed(), useStatementSpans(tree.Stmts, nil))
 		return ImportReferences{used: c.used}
 	}
@@ -243,8 +245,12 @@ func (c *importCollector) collectLexed(src string, toks []lexer.Token, skip []as
 		case token.DocComment:
 			c.markDocComment(tok.Text(src))
 		case token.Comment:
-			if text := tok.Text(src); isAnnotationComment(text) {
+			switch text := tok.Text(src); {
+			case isAnnotationComment(text):
 				c.markDocComment(text)
+			case strings.HasPrefix(text, "#["):
+				// An attribute, as PHP 7.4's lexer reads it.
+				c.markDocCode(text[1:])
 			}
 		}
 	}

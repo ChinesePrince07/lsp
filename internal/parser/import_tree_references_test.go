@@ -96,6 +96,21 @@ func TestImportReferencesOfReadsQualifiedNamesWithSpacesInPHP74(t *testing.T) {
 	}
 }
 
+// PHP 7.4 reads an attribute as a comment, but the code may run on PHP 8 too.
+func TestImportReferencesOfReadsAttributesUnderPHP74(t *testing.T) {
+	src := "<?php\nuse A\\Route;\nuse A\\User;\n#[Route('/')]\nfunction f() {}\n"
+	tree := ParseTree(src, token.PHP74)
+	for _, lexedIn := range []token.Version{token.PHP74, token.Latest} {
+		refs := ImportReferencesOf(src, tree, FileNodeOf(src, tree).Uses, func() []lexer.Token { return lexer.Lex(src, lexedIn) })
+		if !refs.Used(UseNode{Alias: "Route", Kind: "class"}) {
+			t.Errorf("lexed in %v: Route is used by an attribute", lexedIn)
+		}
+		if refs.Used(UseNode{Alias: "User", Kind: "class"}) {
+			t.Errorf("lexed in %v: User is named only in its own import", lexedIn)
+		}
+	}
+}
+
 // A broken file's tree can leave out code: here the parser skips from the
 // stray `)` to the end of the body, and with it `new Post()`.
 func TestImportReferencesOfReadsTheTokensOfABrokenFile(t *testing.T) {
