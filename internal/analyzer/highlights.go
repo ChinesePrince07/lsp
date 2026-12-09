@@ -62,7 +62,38 @@ func isName(tokens []lexer.Token, i int) bool {
 	if prev == token.Namespace {
 		return false
 	}
-	return lexer.IsName(tokens[i].Kind, prev)
+	return lexer.IsName(tokens[i].Kind, prev) || declaredKeyword(tokens, i)
+}
+
+// declaredKeyword reports whether the keyword tokens[i] is the name a
+// declaration gives that lexer.IsName doesn't see as one: a constant's
+// before `=` (`const NEW = 1`, `const A = 1, NEW = 2`), a function's that
+// returns by reference (`function &new()`), an enum case's (`case Public;`)
+// and a trait method's alias (`as protected new;`).
+func declaredKeyword(tokens []lexer.Token, i int) bool {
+	if !tokens[i].Kind.IsSemiReserved() {
+		return false
+	}
+	next := nextCode(tokens, i)
+	if next >= 0 && tokens[next].Kind == token.Equals {
+		return true
+	}
+	prev := prevCode(tokens, i)
+	if prev < 0 {
+		return false
+	}
+	endsStatement := next >= 0 && tokens[next].Kind == token.Semicolon
+	switch kind := tokens[prev].Kind; {
+	case lexer.IsAmpersand(kind):
+		before := prevCode(tokens, prev)
+		return before >= 0 && declaresFunction(tokens[before].Kind)
+	case kind == token.Case, kind == token.As:
+		return endsStatement
+	case kind == token.Public, kind == token.Protected, kind == token.Private:
+		before := prevCode(tokens, prev)
+		return endsStatement && before >= 0 && tokens[before].Kind == token.As
+	}
+	return false
 }
 
 // nameStart is where the last segment of the name tok starts: a qualified

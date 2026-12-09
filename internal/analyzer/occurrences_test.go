@@ -46,3 +46,39 @@ func TestReferencesOfAClassSkipItsNamespacesName(t *testing.T) {
 		t.Errorf("renaming the class leaves the namespace App\\Room alone: %v", got)
 	}
 }
+
+const keywordNamedDeclarations = `<?php
+namespace App;
+
+class Order
+{
+    const NEW = 'new', STATIC = 'static';
+
+    public static function &new(): array { static $all = []; return $all; }
+
+    public function states(): array
+    {
+        return [self::NEW, static::STATIC, self::new()];
+    }
+}
+`
+
+func TestHighlightsOfKeywordNamedDeclarations(t *testing.T) {
+	a, _ := setupRenameAnalyzer(map[string]string{"file:///Order.php": keywordNamedDeclarations})
+	for _, c := range []struct {
+		needle string
+		want   []highlightAt
+	}{
+		{"NEW, static", []highlightAt{{5, 10, write}, {11, 22, text}}},
+		{"STATIC, self", []highlightAt{{5, 23, write}, {11, 35, text}}},
+		{"new()]", []highlightAt{{7, 28, write}, {11, 49, text}}},
+	} {
+		var got []highlightAt
+		for _, h := range a.GetDocumentHighlights("file:///Order.php", keywordNamedDeclarations, positionOf(t, keywordNamedDeclarations, c.needle)) {
+			got = append(got, highlightAt{h.Range.Start.Line, h.Range.Start.Character, h.Kind})
+		}
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%q is declared with a keyword's spelling, in a constant list or after function &:\n got %v\nwant %v", c.needle, got, c.want)
+		}
+	}
+}
