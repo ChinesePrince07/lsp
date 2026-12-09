@@ -14,8 +14,10 @@ import (
 	"github.com/Tusk-PHP/lsp/internal/completion"
 	"github.com/Tusk-PHP/lsp/internal/container"
 	"github.com/Tusk-PHP/lsp/internal/hover"
-	"github.com/Tusk-PHP/lsp/internal/parser"
+	"github.com/Tusk-PHP/lsp/internal/php/ast"
+	"github.com/Tusk-PHP/lsp/internal/php/lexer"
 	phpparser "github.com/Tusk-PHP/lsp/internal/php/parser"
+	"github.com/Tusk-PHP/lsp/internal/php/token"
 	"github.com/Tusk-PHP/lsp/internal/protocol"
 	"github.com/Tusk-PHP/lsp/internal/symbols"
 	"github.com/Tusk-PHP/lsp/internal/workspace"
@@ -182,95 +184,78 @@ const (
 	anchorUseImport                     // use import short name
 )
 
-// extractAnchors scans the token stream of a parse result and returns
+// extractAnchors scans the significant tokens of source and returns
 // deterministic anchor positions for every operator and name token of interest.
 func extractAnchors(source string) []anchorPoint {
-	p := parser.New()
-	result := p.Parse(source)
-	if result == nil {
-		return nil
+	toks := lexer.Significant(lexer.Lex(source, token.Latest))
+	lines := ast.NewLines(source)
+	kind := func(i int) token.Kind {
+		if i < len(toks) {
+			return toks[i].Kind
+		}
+		return token.Invalid
 	}
 
-	lines := strings.Split(source, "\n")
-	lineCount := len(lines)
-
 	var anchors []anchorPoint
+	add := func(offset uint32, k anchorKind) {
+		line, col := lines.Position(offset)
+		anchors = append(anchors, anchorPoint{line: line, col: col, kind: k})
+	}
 
-	for i := 0; i < len(result.Tokens); i++ {
-		tok := result.Tokens[i]
-		line := tok.Line
-		if line < 0 || line >= lineCount {
-			continue
-		}
-
+	for i, tok := range toks {
 		switch tok.Kind {
-		case parser.TokenArrow:
+		case token.ObjectOperator:
 			// Position cursor just after ->, on the member name.
-			if i+1 < len(result.Tokens) {
-				next := result.Tokens[i+1]
-				if next.Kind == parser.TokenIdentifier || next.Kind == parser.TokenVariable {
-					anchors = append(anchors, anchorPoint{line: next.Line, col: next.Column, kind: anchorArrow})
-				}
+			if next := kind(i + 1); next == token.Identifier || next == token.Variable {
+				add(toks[i+1].Start, anchorArrow)
 			}
 
-		case parser.TokenQuestion:
-			// Nullsafe: ?-> — peek for -> immediately after.
-			if i+1 < len(result.Tokens) && result.Tokens[i+1].Kind == parser.TokenArrow {
-				if i+2 < len(result.Tokens) {
-					next := result.Tokens[i+2]
-					if next.Kind == parser.TokenIdentifier {
-						anchors = append(anchors, anchorPoint{line: next.Line, col: next.Column, kind: anchorNullsafe})
-					}
-				}
+		case token.NullsafeObjectOperator:
+			if kind(i+1) == token.Identifier {
+				add(toks[i+1].Start, anchorNullsafe)
 			}
 
-		case parser.TokenDoubleColon:
-			// ::member.
-			if i+1 < len(result.Tokens) {
-				next := result.Tokens[i+1]
-				if next.Kind == parser.TokenIdentifier || next.Kind == parser.TokenVariable {
-					anchors = append(anchors, anchorPoint{line: next.Line, col: next.Column, kind: anchorDoubleColon})
-				}
+		case token.DoubleColon:
+			// ::member, whose name may be a keyword (static::array()), but
+			// not ::class.
+			if next := kind(i + 1); next == token.Variable || next.IsSemiReserved() && next != token.Class {
+				add(toks[i+1].Start, anchorDoubleColon)
 			}
 
-		case parser.TokenNew:
+		case token.New:
 			// new ClassName — position on the class name.
-			if i+1 < len(result.Tokens) && result.Tokens[i+1].Kind == parser.TokenIdentifier {
-				next := result.Tokens[i+1]
-				anchors = append(anchors, anchorPoint{line: next.Line, col: next.Column, kind: anchorNew})
+			if next := kind(i + 1); next == token.Identifier || next == token.NameQualified {
+				add(toks[i+1].Start, anchorNew)
 			}
 
-		case parser.TokenUse:
-			// use Foo\Bar as Baz; — collect the alias (last segment or explicit alias).
-			// Skip to the end of the use path, then record the last identifier.
-			j := i + 1
-			var lastName *parser.Token
-			for j < len(result.Tokens) {
-				tt := result.Tokens[j]
-				if tt.Kind == parser.TokenSemicolon || tt.Kind == parser.TokenEOF {
-					break
+		case token.Use:
+			// use Foo\Bar as Baz; — the alias: the last name segment up to
+			// the semicolon.
+			last := uint32(0)
+			found := false
+			for j := i + 1; j < len(toks) && toks[j].Kind != token.Semicolon; j++ {
+				switch toks[j].Kind {
+				case token.Identifier:
+					last, found = toks[j].Start, true
+				case token.NameQualified, token.NameFullyQualified, token.NameRelative:
+					text := toks[j].Text(source)
+					last, found = toks[j].Start+uint32(strings.LastIndexByte(text, '\\')+1), true
 				}
-				if tt.Kind == parser.TokenIdentifier {
-					lastName = &result.Tokens[j]
-				}
-				j++
 			}
-			if lastName != nil {
-				anchors = append(anchors, anchorPoint{line: lastName.Line, col: lastName.Column, kind: anchorUseImport})
+			if found {
+				add(last, anchorUseImport)
 			}
 
-		case parser.TokenClass, parser.TokenInterface, parser.TokenTrait, parser.TokenEnum:
+		case token.Class, token.Interface, token.Trait, token.Enum:
 			// Structural declaration: record the name token.
-			if i+1 < len(result.Tokens) && result.Tokens[i+1].Kind == parser.TokenIdentifier {
-				next := result.Tokens[i+1]
-				anchors = append(anchors, anchorPoint{line: next.Line, col: next.Column, kind: anchorClassName})
+			if kind(i+1) == token.Identifier {
+				add(toks[i+1].Start, anchorClassName)
 			}
 
-		case parser.TokenFunction:
+		case token.Function:
 			// Function/method name.
-			if i+1 < len(result.Tokens) && result.Tokens[i+1].Kind == parser.TokenIdentifier {
-				next := result.Tokens[i+1]
-				anchors = append(anchors, anchorPoint{line: next.Line, col: next.Column, kind: anchorMethodName})
+			if kind(i+1) == token.Identifier {
+				add(toks[i+1].Start, anchorMethodName)
 			}
 		}
 	}

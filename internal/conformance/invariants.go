@@ -106,15 +106,8 @@ func checkParserErrorPositions(entry corpusEntry) []violation {
 		return nil
 	}
 
-	// Re-parse with raw parser to access Errors slice.
-	p := parser.New()
-	result := p.Parse(entry.source)
-	if result == nil {
-		return nil
-	}
-
 	var vs []violation
-	for _, e := range result.Errors {
+	for _, e := range file.Errors {
 		if e.Line < 0 || e.Column < 0 {
 			vs = append(vs, fileViolation(entry.path,
 				fmt.Sprintf("ParseError has negative position: line=%d col=%d msg=%q", e.Line, e.Column, e.Message)))
