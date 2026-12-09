@@ -1273,7 +1273,7 @@ func (a *Analyzer) Rename(uri, source string, pos protocol.Position, newName str
 	}
 
 	if a.mayBeLocalVariable(ctx.Name()) {
-		if edit := a.renameVariable(uri, source, pos, word, newName); edit != nil {
+		if edit := a.renameVariable(uri, source, pos, word, newName, readDocument); edit != nil {
 			return edit
 		}
 	}
@@ -1289,8 +1289,9 @@ func (a *Analyzer) Rename(uri, source string, pos protocol.Position, newName str
 	return nil
 }
 
-// renameVariable renames a variable within its enclosing function scope.
-func (a *Analyzer) renameVariable(uri, source string, pos protocol.Position, oldName, newName string) *protocol.WorkspaceEdit {
+// renameVariable renames a variable within its enclosing function scope, and
+// a function's or method's parameter in the named arguments that pass it.
+func (a *Analyzer) renameVariable(uri, source string, pos protocol.Position, oldName, newName string, readDocument func(string) string) *protocol.WorkspaceEdit {
 	if !strings.HasPrefix(newName, "$") {
 		newName = "$" + newName
 	}
@@ -1308,9 +1309,11 @@ func (a *Analyzer) renameVariable(uri, source string, pos protocol.Position, old
 	if len(edits) == 0 {
 		return nil
 	}
-	return &protocol.WorkspaceEdit{
-		Changes: map[string][]protocol.TextEdit{uri: edits},
+	changes := map[string][]protocol.TextEdit{uri: edits}
+	if owner := a.parameterOwner(uri, binding); owner != nil {
+		mergeEdits(changes, a.namedArgumentEdits(owner, oldName, newName, readDocument, uri, source))
 	}
+	return &protocol.WorkspaceEdit{Changes: changes}
 }
 
 // renameSymbol renames a class, method, property, function, interface, enum, or trait
@@ -1346,6 +1349,9 @@ func (a *Analyzer) renameSymbol(r *resolve.Resolver, sym *symbols.Symbol, newNam
 			Range:   loc.Range,
 			NewText: replaceText,
 		})
+	}
+	if ctor := a.promotedParameterOwner(sym, uri, source); ctor != nil {
+		mergeEdits(changes, a.namedArgumentEdits(ctor, sym.Name, newName, readDocument, uri, source))
 	}
 
 	return &protocol.WorkspaceEdit{Changes: changes}
