@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Tusk-PHP/lsp/internal/parser"
+	phpparser "github.com/Tusk-PHP/lsp/internal/php/parser"
 	"github.com/Tusk-PHP/lsp/internal/php/token"
 )
 
@@ -32,9 +32,8 @@ func BenchmarkDeprecatedSyntax(b *testing.B) {
 		}
 		source = string(data)
 	}
-	file := parser.ParseFile(source, token.Latest)
 	shared := &Shared{}
-	shared.parse(source) // the edit rules share one parse
+	file := shared.ParseFile(source, phpparser.OnlyGrammar(token.Latest)) // the edit rules share one parse
 	b.ReportAllocs()
 	for b.Loop() {
 		r := &DeprecatedSyntaxRule{PHPVersion: "8.6", Shared: shared}
@@ -45,12 +44,11 @@ func BenchmarkDeprecatedSyntax(b *testing.B) {
 }
 
 // BenchmarkUnreachableForComparison is another edit rule over the same shared
-// tokens, as a yardstick for the one above.
+// syntax tree, as a yardstick for the one above.
 func BenchmarkUnreachableForComparison(b *testing.B) {
 	source := deprecatedSyntaxBenchSource()
-	file := parser.ParseFile(source, token.Latest)
 	shared := &Shared{}
-	shared.parse(source)
+	file := shared.ParseFile(source, phpparser.OnlyGrammar(token.Latest))
 	b.ReportAllocs()
 	for b.Loop() {
 		(&UnreachableCodeRule{Shared: shared}).Check(file, source, nil)

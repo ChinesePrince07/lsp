@@ -603,7 +603,7 @@ function walk() {
 	}
 }
 
-// Rules given one Shared parse the file once between them and find the same
+// Rules given one Shared read the file once between them and find the same
 // things as rules that parse it themselves.
 func TestSharedParseGivesTheSameFindings(t *testing.T) {
 	source := "<?php\nfunction run() {\n    $unused = 1;\n    echo $missing;\n    return;\n    echo 'never';\n}\n"
@@ -619,7 +619,7 @@ func TestSharedParseGivesTheSameFindings(t *testing.T) {
 			t.Errorf("%v: alone %v, with Shared %v", pair[0].Codes(), alone, together)
 		}
 	}
-	if first := shared.parse(source); first != shared.parse(source) {
-		t.Error("the same source should be parsed once")
+	if first := shared.codeTokens(source); first != shared.codeTokens(source) {
+		t.Error("the same source should be read once")
 	}
 }

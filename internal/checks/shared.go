@@ -16,31 +16,32 @@ import (
 // version of a file and give it to each rule; a rule without one parses the
 // file itself.
 type Shared struct {
-	source      string
-	result      *parser.ParseResult
-	parsed      bool
-	significant []parser.Token
-	syntax      *fileSyntax
-	file        *parser.FileNode
+	source string
+	result *parser.ParseResult
+	parsed bool
+	syntax *fileSyntax
+	file   *parser.FileNode
 
 	lexedSource string
 	lexed       []lexer.Token
 	code        *fileCodeTokens
 }
 
-// parse returns the parse of source, done once per Shared and source. The
-// result is shared between rules: read it, don't change it.
+// parse returns the old parser's parse of source, done once per Shared and
+// source. The result is shared between rules: read it, don't change it. Only
+// the unused imports rule still reads it, for its import references.
 func (s *Shared) parse(source string) *parser.ParseResult {
 	if s == nil {
 		return parser.New().Parse(source)
 	}
 	if !s.parsed || s.source != source {
 		s.source, s.result, s.parsed = source, parser.New().Parse(source), true
-		s.significant = nil
 	}
 	return s.result
 }
 
+// lex returns the new lexer's tokens of source, all of them, worked out once
+// per Shared and source. Read them, don't change them.
 func (s *Shared) lex(source string) []lexer.Token {
 	if s == nil {
 		return lexer.Lex(source, token.Latest)
@@ -87,19 +88,6 @@ func (s *Shared) codeTokens(source string) *fileCodeTokens {
 	}
 	s.code = code
 	return code
-}
-
-// significantTokens returns the tokens of source without comments, worked out
-// once per Shared and source. Read them, don't change them.
-func (s *Shared) significantTokens(source string) []parser.Token {
-	if s == nil {
-		return parser.SignificantTokens(s.parse(source).Tokens)
-	}
-	result := s.parse(source)
-	if s.significant == nil {
-		s.significant = parser.SignificantTokens(result.Tokens)
-	}
-	return s.significant
 }
 
 // ParseFile parses source within grammars into the declarations the rules
