@@ -45,10 +45,17 @@ func compareWithPHP(t *testing.T, php phpref.PHP, sources map[string]string) {
 	}
 }
 
+// The corpus comparisons are the package's slowest tests, each version a PHP
+// process and a parse of the whole corpus, so they run in parallel with each
+// other and with TestOperatorTreesMatchPHPParser.
 func TestParserAgreesWithPHPOnTheCorpus(t *testing.T) {
+	t.Parallel()
 	refs := phpref.Versions(t)
 	sources := phpref.ReadAll(t, phpref.Corpus(t))
 	for _, php := range refs {
-		t.Run(php.Version.String(), func(t *testing.T) { compareWithPHP(t, php, sources) })
+		t.Run(php.Version.String(), func(t *testing.T) {
+			t.Parallel()
+			compareWithPHP(t, php, sources)
+		})
 	}
 }

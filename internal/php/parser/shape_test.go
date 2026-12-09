@@ -120,6 +120,7 @@ func shapes(file *ast.File) string {
 }
 
 func TestOperatorTreesMatchPHPParser(t *testing.T) {
+	t.Parallel()
 	var php *phpref.PHP
 	for _, ref := range phpref.Versions(t) {
 		if ref.Version >= token.PHP84 && !strings.Contains(ref.Command[0], "docker") {
@@ -136,7 +137,10 @@ func TestOperatorTreesMatchPHPParser(t *testing.T) {
 		sources["program "+strconv.Itoa(i)] = src
 	}
 	for version := token.PHP74; version <= token.Latest; version++ {
-		t.Run(version.String(), func(t *testing.T) { compareShapes(t, *php, version, sources, autoload) })
+		t.Run(version.String(), func(t *testing.T) {
+			t.Parallel()
+			compareShapes(t, *php, version, sources, autoload)
+		})
 	}
 }
 
