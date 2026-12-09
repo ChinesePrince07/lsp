@@ -7,6 +7,96 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-09
+
+Thanks to [@stubbedev](https://github.com/stubbedev), who contributed most of this release.
+
+### Added
+
+- **`compile-error` diagnostic**: code PHP parses but refuses to compile is reported as you type, with PHP's own message and only on the PHP versions where it fails. This covers a nested ternary without parentheses, `$a{0}` and `(unset)` on PHP 8.0+, `break`/`continue` outside a loop or with a bad level, `$this` as a parameter or assignment target, repeated or misplaced parameters, methods, properties, constants and enum cases, method bodies where they're not allowed or missing, `return` that doesn't fit a `void`, `never` or typed function, a positional argument after a named one, `goto` to a missing label, a misplaced `declare(strict_types=…)` and invalid property hooks. Blade views are checked too, for `@break(2)` in a single loop and `@continue` outside one.
+- **PHP's own constants, classes and functions follow your project's PHP version and extensions**:
+  - About 2,900 global constants (`PHP_EOL`, `E_ALL`, `JSON_THROW_ON_ERROR`, `CURLOPT_URL`, …) have hover with their type, their value where it's the same everywhere, and a manual link, and they complete and type.
+  - Built-in classes and interfaces have their methods, properties and constants (`PDO::prepare`, `Countable::count`, `DOMNode`), and PHP's `ArrayAccess`, `Iterator` and `IteratorAggregate` methods have their native types.
+  - Built-in functions have their real signatures and element types (`explode()` gives `list<string>`), and so do about a hundred built-in methods (`ReflectionClass::getMethods()` gives `list<ReflectionMethod>`).
+  - Availability comes from data covering every PHP version rather than a short hand-written list. PECL classes, functions and constants (`Redis`, `apcu_fetch`, brotli, zstd) are known only when your project requires the extension.
+- **`builtin-unavailable` reports more**: PHP constants newer than the project's minimum PHP (`DATE_ISO8601_EXPANDED` on 7.4), and functions it no longer has (`each()`, `create_function()`, `money_format()` on PHP 8.0+). Uses behind `defined()`, `function_exists()`, a version check or a polyfill aren't reported. A class only named in an `instanceof` or a `catch` is no longer reported, and `json_validate()` and other functions bundled with PHP no longer ask for an extension in `composer.json`.
+- **Constants declared with `define()`** are indexed, with hover and go to definition, including inside functions and `if (!defined(…))` guards. This covers most of WordPress's constants (`ABSPATH`, `WP_DEBUG`).
+- **Completion offers global constants** by their bare name, with their value as the detail, plus those of the current namespace and `use const` imports, resolved as PHP would.
+- **Narrowing on comparisons and truthiness**: `if ($user !== null)`, `if ($value === false) return;`, `if ($dir === 'desc')`, `if ($store)`, `$x && …` and `case $x:` in `switch (true)` narrow the variable in the block, its `else` and after an early return. Loose `==` doesn't narrow.
+- **Signature help in `new X(…)` and `#[X(…)]`** shows the constructor's parameters, inherited and promoted ones included. With a named argument, the parameter of that name is highlighted in every call.
+- **Laravel**:
+  - Route names carry their group's prefix (`Route::name('admin.')->group(…)`, `'as' =>`, nested groups). Route files included from a group take its name and URI prefixes.
+  - `Route::resource`, `apiResource`, `singleton` and their plural forms register their named routes (`photos.index`, …), following `only`, `except`, `names`, `shallow` and nesting.
+  - Translation keys complete and go to definition inside Blade's `@lang` and `@choice`, and in `app('translator')->get()` and `->choice()`.
+  - `withSum('relation', '…')`, `withAvg`, `withMin` and `withMax` complete the related model's columns. The second column of `whereColumn` and `pluck` completes and is checked.
+- **Array-key completion and hover on properties, static properties and calls**: `$post->meta['`, `Post::$stats['` and `$repo->summary()['` offer their array shape's keys, nested ones too. A class-level `@property` or `@method` typed as a shape, `list<…>` or `array<…>` is read as that type.
+- **Static properties are typed** (`Holder::$shared`, `self::$x`, `static::$x`), so completion works through them.
+- **Symfony services declared with `#[AsAlias]`** are bound in the container, under the attribute's id or the class's only interface.
+- **Rename** changes the named arguments that pass a renamed parameter or promoted property (`new Plot(area: 2.0)`, `parent::__construct(area: …)`, `$plot->scale(factor: 2)`), where the call can be resolved.
+
+### Changed
+
+- **The whole server reads the new PHP parser.** Types, scopes, completion, hover, inlay hints, signature help, references, rename, code actions, semantic highlighting and every diagnostic rule now read the parsed syntax tree and PHP's real tokens. The old tokenizer and struct parser are gone. What you'll notice:
+  - A method chain or call split over lines, or with a comment, a `)` or `,` in a string, an escaped quote or a heredoc inside it, is typed, completed and checked like any other. Completion after `->`, `?->` and `::`, and the completion of Eloquent columns and relations, config keys, route, view, translation and container names, works on continuation lines. Nothing is offered inside a comment.
+  - Variables get the type of what's assigned to them however it's written: chained assignments, `??`, `?:` and ternaries (the union of both sides), destructuring (`[$a, $b] = …`), `match` (the union of its arms), operators (`1 + count($x)` is `int`), `??=` and `.=`. An assignment inside a closure no longer types the variable outside it.
+  - An inline `/** @var Type $name */` types `$name` from there on, as PHPStan reads it, also when comments or attributes stand in between. One in a string, a plain `/* … */` comment or another function no longer does.
+  - Inlay hints come from the parsed code: arrow functions and closures show what they return, `use (…)` closures, trait, interface and enum methods and `static::` calls get hints, and `isset()`, `empty()` and first-class callables don't.
+  - Hover, inlay hints and diagnostics type container calls (`app('db')`, `$this->app->make('config')`, `$container->get(Foo::class)`) from the project's bindings, not only completion.
+  - Semantic highlighting reads PHP's real tokens: hex and exponent numbers, `private(set)` and keyword-named members are shown correctly. Expand selection grows through properly nested ranges.
+- **Faster requests on large files**: hover, completion, go to definition, references, rename, highlights, document symbols and inlay hints no longer re-parse the file on each request. They answer up to twice as fast with about half the memory, and document symbols about 40× faster. Signature help is about 45% faster, and code actions, semantic highlighting and move-to-namespace are lighter.
+- **Types are shown as declared**: `string|false` instead of `string|bool`, `'asc'|'desc'` instead of `string`, `(A&B)|int` with its parentheses, and `?User` or `string|false` for a parameter's native type. Types with spaces or brackets (`array{a: int, b: string}`, `callable(int): void`, `Collection<int, User>`) and PHPDoc types written over several lines are read whole, and class names inside them resolve through the file's imports. Magic members from `@method` and `@property` keep their types and parameters, and generic callables such as `callable<T of Model>(T): T` are understood.
+- **Method and class names match in any case, as in PHP** (`$room->AREA()`, `new ROOM()`). Properties and constants still match only as written, and only ASCII letters fold, so `Ätna` and `ätna` stay different names. A property fetch in another case than a method (`$room->AREA`) no longer resolves to the method.
+- **Unused imports and Organize Imports follow PHP's name resolution**: they always agree, and they read doc comments as PHPDoc. A name in a comment, a string, prose in a doc comment, a fully qualified name or a member name no longer keeps an import. Class names match in any case, a `use function` or `use const` import is kept only by a call or a read of it, and a class import named only by a function call or a constant is reported.
+- **Unused private methods, properties and constants** are found by reading the code: a mention in a comment or string no longer hides one, and members reached dynamically (`$this->$name()`, `get_object_vars($this)`, `new ReflectionClass($this)`) are no longer reported.
+- **Laravel's collections and query builders are typed from your installed Laravel's docblocks** (`->map(fn ($c) => $c->id)` gives a collection of `int`). The built-in table only fills in for versions without generics.
+- **Implement missing methods** covers PHP's own interfaces (`Countable`, `ArrayAccess`, `JsonSerializable`), names classes as the file imports them, and uses only the native types the project's PHP can declare.
+- **Column completion no longer offers accessors** such as `display_name`, which aren't database columns.
+- **A change of the project's PHP version** re-reads the files it affects in the background, so enums appear after moving to PHP 8.1 without a restart.
+- **Unknown `.tusk-php.json` keys are reported by name** in the editor, the log, `tusk-php check` and the MCP server, so a misspelled or stale key no longer fails silently.
+- `tusk-php -parse <file>` prints the declarations the server indexes from the file instead of the old parser's tokens.
+- Generate Constructor is offered on a class whose name is on the line after `class`.
+
+### Removed
+
+- The settings `composerPath`, `includePaths`, `containerAware`, `stubsPath`, `logLevel`, `logFile`, `ai.mcp` and `ai.writeTools`, which never had an effect. To log to a file, start the server with `--log <path>`.
+
+### Fixed
+
+- **Files with several namespaces**: completion, hover, go to definition, references, rename and inlay hints resolve names through the namespace and imports of the block they are in, for `namespace A;` and braced blocks alike. Auto-import and the "Import class" quick fix add the `use` to that block.
+- **Projects in folders with spaces, `#`, `%`, `@` or non-ASCII characters**, and VS Code on Windows: a file is no longer indexed twice, and go to definition, references and edits lead to the file as the editor names it.
+- **Files with old Mac line endings** (a bare carriage return) are counted line by line everywhere, including the Laravel, Symfony and container scanners and PHPStan's findings.
+- **References, rename and highlights**: method calls and property accesses inside interpolated strings and heredocs are found, and so are members named like keywords (`Factory::new()`, `$o->class`) and constants such as `const NEW`. A namespace declaration or namespace segment spelled like the class is no longer a reference, so rename no longer rewrites it.
+- **Undefined and unused variable**:
+  - They stay quiet in functions that reach their variables by name through `parse_str()` without a result, `get_defined_vars()`, `$$name` or `${…}`, as they already did for `extract()`, `compact()`, `eval()` and `include`. A method that only shares one of these names (`$query->extract()`) no longer silences them.
+  - A variable read right after `&&` is checked.
+  - A variable created by a closure's `use (&$var)` is no longer undefined or unused.
+  - `"${name}"` in a string counts as a use of `$name`, and renaming the variable renames it there.
+- **Inline variable** is no longer offered where the function reaches its variables by name (`extract`, `compact`, `$$name`, `include`, …) or where the variable is incremented, keeps a `?>` that ends the assignment, and works after non-ASCII text.
+- **Fewer false warnings**:
+  - `unknown-member` no longer fires on a property or method named `parent`, or under an inline `@var` such as WooCommerce's `\WC_Order_Item_Product $item`.
+  - Array subquery aliases, `where([...])` values and `without([...])` keys are no longer read as column or relation names.
+  - `unknown-column` no longer reports a join made through another variable holding the same builder.
+  - Members only a newer PHP build declares, such as `Fiber::throw`, are no longer unknown.
+  - Packages installed with Composer's legacy `target-dir` (such as Payum, which Sylius uses) are indexed again.
+- **Diagnostics are more complete**:
+  - The argument-count, named-argument, deprecated and unused-result checks read calls through comments and keyword-named methods, and check calls nested in another call's arguments.
+  - Unreachable code is found in one-line methods and stops before a `goto` label.
+  - Deprecated syntax recognises keywords in any case.
+  - A rule that fails on a file no longer takes the file's other diagnostics with it, or stops `tusk-php check`.
+  - A file opened before indexing finished no longer stays without unknown-class, -function and -member warnings until edited.
+- Hovering a method or function where it's declared shows that declaration, not a built-in function of the same name.
+- Doctrine entities declared with docblock annotations are recognised through the file's imports, and a `repositoryClass` or `targetEntity` written as a string is read.
+- Selecting a word inside a comment or string stops at symbols such as `€` and emoji, and Organize Imports agrees with `unused-import` on non-ASCII names.
+- Laravel view data follows `use … as …` aliases and `?->with(...)`.
+- Laravel route handlers inside `Route::namespace()` groups resolve, and route files included from other included files are no longer registered twice.
+- `->get()` and `->make()` on classes that aren't the container are no longer typed from it.
+- Signature help inside a cast or inside `"{$…}"` shows the right call.
+- Declarations with no name yet, as while typing `class {`, no longer show up in workspace and document symbols.
+
+### Security
+
+- The server log no longer shows the database name, host, port, user or file path from your `.env` when connecting to the database for the live schema, or failing to.
+
 ## [0.18.0] - 2026-12-01
 
 Thanks to [@stubbedev](https://github.com/stubbedev), who contributed to this release.
