@@ -8,6 +8,8 @@ import (
 	"sync/atomic"
 
 	"github.com/Tusk-PHP/lsp/internal/framework/laravel/blade"
+	"github.com/Tusk-PHP/lsp/internal/php/lexer"
+	"github.com/Tusk-PHP/lsp/internal/php/token"
 	"github.com/Tusk-PHP/lsp/internal/protocol"
 	"github.com/Tusk-PHP/lsp/internal/resolve"
 	sourcectx "github.com/Tusk-PHP/lsp/internal/source"
@@ -50,15 +52,22 @@ type References struct {
 
 // mentioningSources reads each file of uris and keeps its source when a token
 // in it may name sym, "" otherwise. Reading and lexing are independent per
-// file, so they run on one worker per CPU.
+// file, so they run on one worker per CPU, each lexing into one buffer: most
+// files the word filter lets through don't mention sym, and their tokens
+// aren't kept.
 func (a *Analyzer) mentioningSources(uris []string, sym *symbols.Symbol, readDocument func(string) string) []string {
 	sources := make([]string, len(uris))
 	next := atomic.Int64{}
 	var wg sync.WaitGroup
 	for range min(runtime.GOMAXPROCS(0), len(uris)) {
 		wg.Go(func() {
+			var buf []lexer.Token
 			for i := int(next.Add(1) - 1); i < len(uris); i = int(next.Add(1) - 1) {
-				if src := a.sourceOf(uris[i], sym, readDocument); mayMention(src, sym) && mentions(src, sym) {
+				src := a.sourceOf(uris[i], sym, readDocument)
+				if !mayMention(src, sym) {
+					continue
+				}
+				if buf = lexer.AppendLexSource(buf[:0], src, token.Latest); mentionedIn(src, buf, sym) {
 					sources[i] = src
 				}
 			}

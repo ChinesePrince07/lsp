@@ -65,7 +65,11 @@ func (a *Analyzer) occurrencesIn(r *resolve.Resolver, target referenceTarget, ur
 // variable or method-name string spelled like it, in code or in the code an
 // interpolated string holds, or for a class-like a type in a doc comment.
 func mentions(source string, target *symbols.Symbol) bool {
-	tokens := lexer.LexSource(source, token.Latest)
+	return mentionedIn(source, lexer.LexSource(source, token.Latest), target)
+}
+
+// mentionedIn is mentions of source lexed as tokens.
+func mentionedIn(source string, tokens []lexer.Token, target *symbols.Symbol) bool {
 	found := false
 	eachCodeToken(tokens, func(i int) bool {
 		tok := tokens[i]
