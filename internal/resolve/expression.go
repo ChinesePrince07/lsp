@@ -191,10 +191,7 @@ func literalType(t *syntaxTree, n *ast.Literal) ResolvedType {
 	text := t.text(n)
 	switch n.Kind {
 	case token.IntegerLiteral:
-		if value, isInt := parser.IntLiteralValue(text); isInt {
-			return ResolvedType{FQN: "int", Literal: value}
-		}
-		return ResolvedType{FQN: "float"}
+		return ResolvedType{FQN: "int", Literal: parser.IntLiteralValue(text)}
 	case token.FloatLiteral:
 		return ResolvedType{FQN: "float", Literal: text}
 	}

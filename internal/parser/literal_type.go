@@ -1,7 +1,6 @@
 package parser
 
 import (
-	"errors"
 	"strconv"
 	"strings"
 
@@ -66,10 +65,7 @@ func scalarType(e ast.Expr, src string) (general, literal string) {
 		case token.ConstantString:
 			return "string", text
 		case token.IntegerLiteral:
-			if value, isInt := IntLiteralValue(text); isInt {
-				return "int", value
-			}
-			return "float", ""
+			return "int", IntLiteralValue(text)
 		case token.FloatLiteral:
 			return "float", decimal(text)
 		}
@@ -117,17 +113,18 @@ func literalScalars(e ast.Expr, src string) Scalars {
 
 // IntLiteralValue is the decimal value of a PHP integer literal as written:
 // 0755 and 0o755 are octal, 0x1F hexadecimal, 0b11 binary, and underscores
-// separate digits. The value is empty when the literal can't be read, and
-// isInt is false for one too large for an int, which PHP reads as a float.
-func IntLiteralValue(text string) (value string, isInt bool) {
+// separate digits. The value is empty when the literal can't be read. The
+// lexer makes a literal too large for an int a float, as PHP does, so an
+// integer literal always fits.
+func IntLiteralValue(text string) string {
 	if len(text) > 1 && text[0] == '0' && (text[1] == 'o' || text[1] == 'O') {
 		text = "0o" + text[2:]
 	}
 	v, err := strconv.ParseInt(text, 0, 64)
 	if err != nil {
-		return "", !errors.Is(err, strconv.ErrRange)
+		return ""
 	}
-	return strconv.FormatInt(v, 10), true
+	return strconv.FormatInt(v, 10)
 }
 
 func decimal(text string) string {
