@@ -205,7 +205,8 @@ func (h *hinter) parameterHints(params []symbols.ParamInfo, args *ast.ArgList) {
 		return
 	}
 	for i, arg := range args.Args {
-		if i >= len(params) || params[i].IsVariadic {
+		// After a spread the arguments no longer line up with parameters.
+		if i >= len(params) || params[i].IsVariadic || arg.Unpack {
 			return
 		}
 		label := strings.TrimPrefix(params[i].Name, "$")
