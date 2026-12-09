@@ -60,11 +60,17 @@ func (r *Resolver) ReceiverTypeAt(source string, pos textpos.Position, file *par
 	return recv.Type
 }
 
+// NodeType is the type of e, a node of file's own syntax tree, for a feature
+// that walks the tree rather than asking at a cursor (inlay hints, the
+// diagnostics' receivers, view data). Variables in e are read at e's
+// position.
 func (r *Resolver) NodeType(file *parser.FileNode, e ast.Expr) ResolvedType {
 	t, ctx := r.nodeContext(file, e)
 	return r.typeOf(t, e, nil, ctx)
 }
 
+// ReceiverNodeType is NodeType for the receiver of a member access: a bare
+// name such as Foo in Foo::bar() is the class it names, not a constant.
 func (r *Resolver) ReceiverNodeType(file *parser.FileNode, e ast.Expr) ResolvedType {
 	t, ctx := r.nodeContext(file, e)
 	return r.receiverType(t, e, ctx)
