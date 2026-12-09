@@ -113,13 +113,17 @@ func resourcePath(base, resource, action string, singleton bool) string {
 	return ""
 }
 
-func (r *routeReader) resource(spec resourceSpec, c routeCall, mods []routeCall, g routeGroup) {
+func (r *routeReader) resource(spec resourceSpec, c routeCall, mods []routeCall, g, registrar routeGroup) {
 	resource, span, ok := r.str(c.arg(0))
 	if !ok || resource == "" {
 		return
 	}
 	var opts resourceOptions
 	r.resourceOptionArray(&opts, c.arg(2))
+	if registrar.as != "" || registrar.unknown&routeAs != 0 {
+		opts.as = registrar.as
+		opts.unknown = opts.unknown || registrar.unknown&routeAs != 0
+	}
 	for _, m := range mods {
 		if m.name == "name" {
 			r.resourceActionName(&opts, m.arg(0), m.arg(1))

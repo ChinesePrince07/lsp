@@ -208,7 +208,10 @@ func (r *routeReader) chain(calls []routeCall, outer routeGroup) {
 	var own routeGroup
 	for i, c := range calls {
 		if spec, ok := resourceRegistrations[c.name]; ok {
-			r.resource(spec, c, calls[i+1:], outer.nest(own))
+			// RouteRegistrar::resource opens no group: it passes its
+			// attributes as the resource's options, where only `as` names
+			// the routes (and wins over the options array's own).
+			r.resource(spec, c, calls[i+1:], outer, own)
 			return
 		}
 		if spec, ok := resourceMaps[c.name]; ok {
@@ -334,6 +337,11 @@ func (r *routeReader) target(method string, action ast.Expr, g routeGroup) (kind
 	}
 	if value, _, ok := r.str(action); ok {
 		if className, methodName, ok := strings.Cut(value, "@"); ok {
+			if g.unknown&routeNamespace != 0 && !strings.HasPrefix(className, `\`) {
+				// The group namespace isn't a literal, so the class is
+				// unknown too.
+				return "string", value, "", ""
+			}
 			className = r.classString(className, g.namespace)
 			return "controller", className + "@" + methodName, className, methodName
 		}
@@ -411,7 +419,9 @@ func (r *routeReader) classString(name, namespace string) string {
 	if full, ok := strings.CutPrefix(name, `\`); ok {
 		return full
 	}
-	if namespace != "" {
+	// Router::prependGroupNamespace leaves a class that already starts
+	// with the group's namespace as it is.
+	if namespace != "" && !strings.HasPrefix(name, namespace) {
 		return nestNamespace(namespace, name)
 	}
 	if strings.Contains(name, `\`) {
