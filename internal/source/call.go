@@ -2,97 +2,84 @@ package sourcectx
 
 import (
 	"sort"
-	"strings"
 
-	"github.com/Tusk-PHP/lsp/internal/parser"
+	"github.com/Tusk-PHP/lsp/internal/php/lexer"
 	phpparser "github.com/Tusk-PHP/lsp/internal/php/parser"
+	"github.com/Tusk-PHP/lsp/internal/php/token"
 	"github.com/Tusk-PHP/lsp/internal/protocol"
 )
 
-func isCalled(tokens []parser.Token, word protocol.Range) bool {
-	tokens, last := identifierEndingAt(tokens, word.End)
-	if last < 0 {
+// The functions here read a document's code tokens: its tokens without
+// whitespace and comments, so the token before or after one is the one next
+// to it in the slice. An interpolated string is in them as its parts, so the
+// code inside `{$…}` reads like any other.
+
+// isCalled reports whether the name ending at end is followed by its
+// arguments: a function, method or static call, not `new X(`, a declaration
+// or a name inside an attribute.
+func isCalled(tokens []lexer.Token, end uint32) bool {
+	name := nameEndingAt(tokens, end)
+	if name < 0 || name+1 >= len(tokens) || tokens[name+1].Kind != token.LeftParen {
 		return false
 	}
-	if next := parser.NextSignificant(tokens, last+1); next < 0 || tokens[next].Kind != parser.TokenOpenParen {
+	if declaresName(tokens, name) || name > 0 && tokens[name-1].Kind == token.New {
 		return false
 	}
-	first := last
-	for first > 0 && (tokens[first-1].Kind == parser.TokenIdentifier || tokens[first-1].Kind == parser.TokenBackslash) {
-		first--
-	}
-	if declaresName(tokens, first) {
+	return !inAttribute(tokens, name)
+}
+
+// isDeclared reports whether the name ending at end is the one a function or
+// method declaration gives, `function name(` or `function &name(`.
+func isDeclared(tokens []lexer.Token, end uint32) bool {
+	name := nameEndingAt(tokens, end)
+	return name >= 0 && declaresName(tokens, name)
+}
+
+func declaresName(tokens []lexer.Token, name int) bool {
+	if lexer.IsQualifiedName(tokens[name].Kind) {
 		return false
 	}
-	if prev := parser.PrevSignificant(tokens, first-1); prev >= 0 && tokens[prev].Kind == parser.TokenNew {
-		return false
+	prev := name - 1
+	if prev >= 0 && lexer.IsAmpersand(tokens[prev].Kind) {
+		prev--
 	}
-	return !inAttribute(tokens, first)
+	return prev >= 0 && (tokens[prev].Kind == token.Function || tokens[prev].Kind == token.Fn)
 }
 
-func isDeclared(tokens []parser.Token, word protocol.Range) bool {
-	tokens, last := identifierEndingAt(tokens, word.End)
-	return last >= 0 && declaresName(tokens, last)
+// nameEndingAt is the index of the name token that ends at end, or -1.
+func nameEndingAt(tokens []lexer.Token, end uint32) int {
+	i := sort.Search(len(tokens), func(i int) bool { return tokens[i].End >= end })
+	if i == len(tokens) || tokens[i].End != end || !isName(tokens, i) {
+		return -1
+	}
+	return i
 }
 
-func declaresName(tokens []parser.Token, name int) bool {
-	prev := parser.PrevSignificant(tokens, name-1)
-	if prev >= 0 && tokens[prev].Kind == parser.TokenAmpersand {
-		prev = parser.PrevSignificant(tokens, prev-1)
+// isName reports whether tokens[i] is a name (see lexer.IsName).
+func isName(tokens []lexer.Token, i int) bool {
+	prev := token.Invalid
+	if i > 0 {
+		prev = tokens[i-1].Kind
 	}
-	return prev >= 0 && tokens[prev].Kind == parser.TokenFunction
+	return lexer.IsName(tokens[i].Kind, prev)
 }
 
-func identifierEndingAt(tokens []parser.Token, end protocol.Position) ([]parser.Token, int) {
-	i := sort.Search(len(tokens), func(i int) bool {
-		t := tokens[i]
-		return t.Line > end.Line || t.Line == end.Line && t.Column+len(t.Value) >= end.Character
-	})
-	for _, k := range []int{i - 1, i} {
-		if k >= 0 && k < len(tokens) && tokens[k].Kind == parser.TokenStringLiteral && spans(tokens[k], end) {
-			return identifierEndingAt(parser.InterpolatedTokens(tokens[k]), end)
-		}
-	}
-	if i == len(tokens) {
-		return tokens, -1
-	}
-	t := tokens[i]
-	if t.Kind != parser.TokenIdentifier || t.Line != end.Line || t.Column+len(t.Value) != end.Character {
-		return tokens, -1
-	}
-	return tokens, i
-}
-
-func spans(tok parser.Token, pos protocol.Position) bool {
-	if pos.Line < tok.Line || pos.Line == tok.Line && pos.Character <= tok.Column {
-		return false
-	}
-	lastLine, lastColumn := tok.Line, tok.Column+len(tok.Value)
-	if nl := strings.LastIndexByte(tok.Value, '\n'); nl >= 0 {
-		lastLine, lastColumn = tok.Line+strings.Count(tok.Value, "\n"), len(tok.Value)-nl-1
-	}
-	return pos.Line < lastLine || pos.Line == lastLine && pos.Character < lastColumn
-}
-
-func inAttribute(tokens []parser.Token, i int) bool {
+func inAttribute(tokens []lexer.Token, i int) bool {
 	depth := 0
 	for k := i - 1; k >= 0; k-- {
 		switch tokens[k].Kind {
-		case parser.TokenCloseBracket, parser.TokenCloseParen:
+		case token.RightBracket, token.RightParen:
 			depth++
-		case parser.TokenOpenParen:
+		case token.LeftParen, token.LeftBracket:
 			if depth > 0 {
 				depth--
 			}
-		case parser.TokenOpenBracket:
-			if depth > 0 {
-				depth--
-				continue
-			}
-			if k > 0 && tokens[k-1].Kind == parser.TokenHash {
+		case token.Attribute:
+			if depth == 0 {
 				return true
 			}
-		case parser.TokenSemicolon, parser.TokenOpenBrace, parser.TokenCloseBrace:
+			depth--
+		case token.Semicolon, token.LeftBrace, token.RightBrace, token.CurlyOpen, token.DollarOpenCurlyBraces, token.CloseTag:
 			return false
 		}
 	}
@@ -117,56 +104,66 @@ func CallAt(uri, source string, pos protocol.Position, grammars phpparser.Gramma
 
 // CallAt is the package's CallAt on an already parsed document.
 func (doc *Document) CallAt(pos protocol.Position) (Call, bool) {
-	tokens := doc.Tokens()
-	found, ok := callTokensAt(tokens, pos)
+	tokens := doc.codeTokens()
+	found, ok := callTokensAt(tokens, doc.offset(pos))
 	if !ok {
 		return Call{}, false
 	}
-	call := Call{Argument: found.argument, Named: namedArgument(tokens, found)}
+	call := Call{Argument: found.argument, Named: doc.namedArgument(tokens, found)}
 	tok := tokens[found.callee]
 	switch {
-	case tok.Kind == parser.TokenIdentifier, tok.Kind == parser.TokenStatic && constructs(tokens, found.callee):
-		call.Callee = doc.At(protocol.Position{Line: tok.Line, Character: tok.Column})
+	case isName(tokens, found.callee), tok.Kind == token.Static && constructs(tokens, found.callee):
+		call.Callee = doc.At(doc.Position(tok.End - uint32(len(lexer.LastSegment(tok.Text(doc.source))))))
 		return call, call.Callee != nil
-	case tok.Kind == parser.TokenClass && constructs(tokens, found.callee):
-		call.AnonymousClass = doc.file.AnonymousClassNameAt(tok.Line, tok.Column)
+	case tok.Kind == token.Class && constructs(tokens, found.callee):
+		at := doc.Position(tok.Start)
+		call.AnonymousClass = doc.file.AnonymousClassNameAt(at.Line, at.Character)
 		return call, call.AnonymousClass != ""
 	}
 	return Call{}, false
 }
 
-func constructs(tokens []parser.Token, i int) bool {
-	prev := parser.PrevSignificant(tokens, i-1)
-	if prev >= 0 && tokens[prev].Kind == parser.TokenReadonly && tokens[i].Kind == parser.TokenClass {
-		prev = parser.PrevSignificant(tokens, prev-1)
+// constructs reports whether tokens[i] follows `new`, or for an anonymous
+// class `new readonly`.
+func constructs(tokens []lexer.Token, i int) bool {
+	prev := i - 1
+	if prev >= 0 && tokens[prev].Kind == token.Readonly && tokens[i].Kind == token.Class {
+		prev--
 	}
-	return prev >= 0 && tokens[prev].Kind == parser.TokenNew
+	return prev >= 0 && tokens[prev].Kind == token.New
 }
 
 // namedArgument is the name of the argument the cursor is in when it is
 // written `name: …`, "" otherwise.
-func namedArgument(tokens []parser.Token, found callTokens) string {
+func (doc *Document) namedArgument(tokens []lexer.Token, found callTokens) string {
 	start, depth := found.open, 0
 	for i := found.open + 1; i < found.cursor; i++ {
-		switch tokens[i].Kind {
-		case parser.TokenOpenParen, parser.TokenOpenBracket, parser.TokenOpenBrace:
+		switch {
+		case opensBracket(tokens[i].Kind):
 			depth++
-		case parser.TokenCloseParen, parser.TokenCloseBracket, parser.TokenCloseBrace:
+		case closesBracket(tokens[i].Kind):
 			depth--
-		case parser.TokenComma:
-			if depth == 0 {
-				start = i
-			}
+		case tokens[i].Kind == token.Comma && depth == 0:
+			start = i
 		}
 	}
-	name := parser.NextSignificant(tokens, start+1)
-	if name < 0 || name >= found.cursor || tokens[name].Kind != parser.TokenIdentifier {
+	name := start + 1
+	if name+1 >= found.cursor || !tokens[name].Kind.IsSemiReserved() || tokens[name+1].Kind != token.Colon {
 		return ""
 	}
-	if colon := parser.NextSignificant(tokens, name+1); colon < 0 || colon >= found.cursor || tokens[colon].Kind != parser.TokenColon {
-		return ""
+	return tokens[name].Text(doc.source)
+}
+
+func opensBracket(kind token.Kind) bool {
+	switch kind {
+	case token.LeftParen, token.LeftBracket, token.LeftBrace, token.Attribute, token.CurlyOpen, token.DollarOpenCurlyBraces:
+		return true
 	}
-	return tokens[name].Value
+	return false
+}
+
+func closesBracket(kind token.Kind) bool {
+	return kind == token.RightParen || kind == token.RightBracket || kind == token.RightBrace
 }
 
 // CalledVariableAt finds the call pos is in the arguments of when what is
@@ -174,69 +171,64 @@ func namedArgument(tokens []parser.Token, found callTokens) string {
 // which argument pos is in. A dynamic member call (`$obj->$name(…)`,
 // `Foo::$name(…)`) and `new $class(…)` don't count.
 func (doc *Document) CalledVariableAt(pos protocol.Position) (name string, at protocol.Position, argument int, ok bool) {
-	tokens := doc.Tokens()
-	found, ok := callTokensAt(tokens, pos)
-	if !ok || tokens[found.callee].Kind != parser.TokenVariable {
+	tokens := doc.codeTokens()
+	found, ok := callTokensAt(tokens, doc.offset(pos))
+	if !ok || tokens[found.callee].Kind != token.Variable {
 		return "", protocol.Position{}, 0, false
 	}
-	if prev := parser.PrevSignificant(tokens, found.callee-1); prev >= 0 {
+	if prev := found.callee - 1; prev >= 0 {
 		switch tokens[prev].Kind {
-		case parser.TokenArrow, parser.TokenDoubleColon, parser.TokenNew:
+		case token.ObjectOperator, token.NullsafeObjectOperator, token.DoubleColon, token.New:
 			return "", protocol.Position{}, 0, false
 		}
 	}
 	tok := tokens[found.callee]
-	return tok.Value, protocol.Position{Line: tok.Line, Character: tok.Column}, found.argument, true
+	return tok.Text(doc.source), doc.Position(tok.Start), found.argument, true
 }
 
-// callTokens locates a call in a file's tokens: the token right before its
-// `(`, the `(` itself, the first token at or after the cursor, and which
-// argument the cursor is in.
+// callTokens locates a call in a file's code tokens: the token right before
+// its `(`, the `(` itself, the first token that ends after the cursor, and
+// which argument the cursor is in.
 type callTokens struct {
 	callee, open, cursor, argument int
 }
 
-func callTokensAt(tokens []parser.Token, pos protocol.Position) (callTokens, bool) {
-	cursor := sort.Search(len(tokens), func(i int) bool { return !tokenEndsBeforePos(tokens[i], pos) })
+func callTokensAt(tokens []lexer.Token, off uint32) (callTokens, bool) {
+	cursor := sort.Search(len(tokens), func(i int) bool { return tokens[i].End > off })
 	depth, argument := 0, 0
 	for k := cursor - 1; k >= 0; k-- {
 		switch tokens[k].Kind {
-		case parser.TokenCloseParen, parser.TokenCloseBracket, parser.TokenCloseBrace:
+		case token.RightParen, token.RightBracket, token.RightBrace:
 			depth++
-		case parser.TokenOpenBracket:
+		case token.LeftBracket, token.Attribute:
 			if depth > 0 {
 				depth--
 				continue
 			}
 			argument = 0
-		case parser.TokenOpenBrace:
+		case token.LeftBrace, token.CurlyOpen, token.DollarOpenCurlyBraces:
 			if depth == 0 {
 				return callTokens{}, false
 			}
 			depth--
-		case parser.TokenOpenParen:
+		case token.LeftParen:
 			if depth > 0 {
 				depth--
 				continue
 			}
-			name := parser.PrevSignificant(tokens, k-1)
-			if name < 0 {
+			if k == 0 {
 				return callTokens{}, false
 			}
-			return callTokens{callee: name, open: k, cursor: cursor, argument: argument}, true
-		case parser.TokenComma:
+			return callTokens{callee: k - 1, open: k, cursor: cursor, argument: argument}, true
+		case token.Comma:
 			if depth == 0 {
 				argument++
 			}
-		case parser.TokenSemicolon:
+		case token.Semicolon, token.CloseTag:
 			if depth == 0 {
 				return callTokens{}, false
 			}
 		}
 	}
 	return callTokens{}, false
-}
-
-func tokenEndsBeforePos(tok parser.Token, pos protocol.Position) bool {
-	return tok.Line < pos.Line || tok.Line == pos.Line && tok.Column+len(tok.Value) <= pos.Character
 }

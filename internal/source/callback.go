@@ -4,8 +4,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/Tusk-PHP/lsp/internal/parser"
-	"github.com/Tusk-PHP/lsp/internal/protocol"
+	"github.com/Tusk-PHP/lsp/internal/php/lexer"
+	"github.com/Tusk-PHP/lsp/internal/php/token"
 )
 
 // Callback is the receiver of a callable array, [receiver, 'method'] or
@@ -18,70 +18,76 @@ type Callback struct {
 	Object string
 }
 
-func callbackAt(tokens []parser.Token, lines []string, word protocol.Range) *Callback {
-	i := stringLiteralSpanning(tokens, word)
-	if i < 0 {
+// callbackAt is the callable array whose method name is the string that
+// holds exactly the word from start to end, read from the document's code
+// tokens.
+func (d *Document) callbackAt(tokens []lexer.Token, start, end uint32) *Callback {
+	i := sort.Search(len(tokens), func(i int) bool { return tokens[i].End > start })
+	if i == len(tokens) || tokens[i].Kind != token.ConstantString || tokens[i].Start+1 != start || tokens[i].End-1 != end {
 		return nil
 	}
-	comma := parser.PrevSignificant(tokens, i-1)
-	if comma < 0 || tokens[comma].Kind != parser.TokenComma {
+	comma := i - 1
+	if comma < 0 || tokens[comma].Kind != token.Comma {
 		return nil
 	}
-	closing := parser.NextSignificant(tokens, i+1)
-	if closing >= 0 && tokens[closing].Kind == parser.TokenComma {
-		closing = parser.NextSignificant(tokens, closing+1)
+	closing := i + 1
+	if closing < len(tokens) && tokens[closing].Kind == token.Comma {
+		closing++
 	}
 	open := callableArrayOpen(tokens, closing)
 	if open < 0 {
 		return nil
 	}
-	first, last := parser.NextSignificant(tokens, open+1), parser.PrevSignificant(tokens, comma-1)
+	first, last := open+1, comma-1
 	if first > last || !singleElement(tokens, first, last) {
 		return nil
 	}
-	return callbackReceiver(tokens, lines, first, last)
+	return d.callbackReceiver(tokens, first, last)
 }
 
-func stringLiteralSpanning(tokens []parser.Token, word protocol.Range) int {
-	i := sort.Search(len(tokens), func(i int) bool {
-		t := tokens[i]
-		return t.Line > word.Start.Line || t.Line == word.Start.Line && t.Column+len(t.Value) > word.Start.Character
-	})
-	if i < len(tokens) && quotesExactly(tokens[i], word) {
-		return i
-	}
-	return -1
-}
-
-func quotesExactly(t parser.Token, word protocol.Range) bool {
-	return t.Kind == parser.TokenStringLiteral && t.Line == word.Start.Line && t.Column+1 == word.Start.Character && t.Column+len(t.Value)-1 == word.End.Character
-}
-
-func callableArrayOpen(tokens []parser.Token, closing int) int {
-	open := parser.MatchingOpen(tokens, closing)
-	if open < 0 {
+// callableArrayOpen is the index of the `[` or `array(` that the bracket at
+// closing closes, or -1.
+func callableArrayOpen(tokens []lexer.Token, closing int) int {
+	if closing >= len(tokens) {
 		return -1
 	}
-	switch tokens[open].Kind {
-	case parser.TokenOpenBracket:
-		return open
-	case parser.TokenOpenParen:
-		if prev := parser.PrevSignificant(tokens, open-1); prev >= 0 && tokens[prev].Kind == parser.TokenIdentifier && strings.EqualFold(tokens[prev].Value, "array") {
-			return open
+	var open token.Kind
+	switch tokens[closing].Kind {
+	case token.RightBracket:
+		open = token.LeftBracket
+	case token.RightParen:
+		open = token.LeftParen
+	default:
+		return -1
+	}
+	depth := 0
+	for k := closing; k >= 0; k-- {
+		switch kind := tokens[k].Kind; {
+		case kind == tokens[closing].Kind:
+			depth++
+		case kind == open || open == token.LeftBracket && kind == token.Attribute:
+			depth--
+			if depth > 0 {
+				continue
+			}
+			if kind == token.LeftBracket || kind == token.LeftParen && k > 0 && tokens[k-1].Kind == token.Array {
+				return k
+			}
+			return -1
 		}
 	}
 	return -1
 }
 
-func singleElement(tokens []parser.Token, first, last int) bool {
+func singleElement(tokens []lexer.Token, first, last int) bool {
 	depth := 0
 	for k := first; k <= last; k++ {
-		switch tokens[k].Kind {
-		case parser.TokenOpenParen, parser.TokenOpenBracket, parser.TokenOpenBrace:
+		switch kind := tokens[k].Kind; {
+		case opensBracket(kind):
 			depth++
-		case parser.TokenCloseParen, parser.TokenCloseBracket, parser.TokenCloseBrace:
+		case closesBracket(kind):
 			depth--
-		case parser.TokenComma, parser.TokenDoubleArrow:
+		case kind == token.Comma || kind == token.DoubleArrow:
 			if depth == 0 {
 				return false
 			}
@@ -90,28 +96,30 @@ func singleElement(tokens []parser.Token, first, last int) bool {
 	return true
 }
 
-func callbackReceiver(tokens []parser.Token, lines []string, first, last int) *Callback {
-	if first == last {
-		if class, ok := parser.ConstantString(tokens[first]); ok {
+func (d *Document) callbackReceiver(tokens []lexer.Token, first, last int) *Callback {
+	if first == last && tokens[first].Kind == token.ConstantString {
+		if class, ok := lexer.Unquote(tokens[first].Text(d.source)); ok {
 			return &Callback{Class: `\` + strings.TrimPrefix(class, `\`)}
 		}
 	}
-	if colons := parser.PrevSignificant(tokens, last-1); colons > first && tokens[colons].Kind == parser.TokenDoubleColon && strings.EqualFold(tokens[last].Value, "class") {
-		if class := sourceOf(tokens, lines, first, parser.PrevSignificant(tokens, colons-1)); class != "" {
+	if colons := last - 1; colons > first && tokens[colons].Kind == token.DoubleColon && strings.EqualFold(tokens[last].Text(d.source), "class") {
+		if class := d.sourceOf(tokens, first, colons-1); class != "" {
 			return &Callback{Class: class}
 		}
 		return nil
 	}
-	if object := sourceOf(tokens, lines, first, last); object != "" {
+	if object := d.sourceOf(tokens, first, last); object != "" {
 		return &Callback{Object: object}
 	}
 	return nil
 }
 
-func sourceOf(tokens []parser.Token, lines []string, first, last int) string {
+// sourceOf is the source from tokens[first] through tokens[last] when both
+// start on one line, "" otherwise.
+func (d *Document) sourceOf(tokens []lexer.Token, first, last int) string {
 	start, end := tokens[first], tokens[last]
-	if start.Line != end.Line {
+	if d.Position(start.Start).Line != d.Position(end.Start).Line {
 		return ""
 	}
-	return lines[start.Line][start.Column : end.Column+len(end.Value)]
+	return d.source[start.Start:end.End]
 }

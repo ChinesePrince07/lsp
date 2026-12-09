@@ -6,7 +6,9 @@ import (
 
 	"github.com/Tusk-PHP/lsp/internal/parser"
 	"github.com/Tusk-PHP/lsp/internal/php/ast"
+	"github.com/Tusk-PHP/lsp/internal/php/lexer"
 	phpparser "github.com/Tusk-PHP/lsp/internal/php/parser"
+	"github.com/Tusk-PHP/lsp/internal/php/token"
 	"github.com/Tusk-PHP/lsp/internal/protocol"
 	"github.com/Tusk-PHP/lsp/internal/resolve"
 	"github.com/Tusk-PHP/lsp/internal/symbols"
@@ -105,11 +107,12 @@ type Document struct {
 	source  string
 	lines   []string
 	offsets ast.Lines
-	result  *parser.ParseResult
 	tree    *ast.File
 	file    *parser.FileNode
 	views   blockViews
 	fqns    map[*ast.Identifier]string
+	tokens  []lexer.Token
+	code    []lexer.Token
 }
 
 func NewDocument(uri, source string, grammars phpparser.GrammarRange) *Document {
@@ -144,18 +147,55 @@ func IndexedTree(idx *symbols.Index, uri, source string) (*ast.File, *parser.Fil
 }
 
 func documentOf(uri, source string, tree *ast.File, file *parser.FileNode) *Document {
-	result := parser.New().Parse(source)
-	return &Document{uri: uri, source: source, lines: result.Lines, offsets: ast.NewLines(source), result: result, tree: tree, file: file, views: blockViews{file: file}}
+	return &Document{uri: uri, source: source, offsets: ast.NewLines(source), tree: tree, file: file, views: blockViews{file: file}}
 }
 
-func (d *Document) Tokens() []parser.Token {
-	return d.result.Tokens
+// Tokens returns the document's tokens, trivia included, lexed once. They
+// are read in the newest grammar, whatever version the tree was parsed in,
+// so that code being written reads as it will once it parses (an unclosed
+// `#[` is an attribute, not a PHP 7 comment), and a snippet without an open
+// tag is code. Read them, don't change them.
+func (d *Document) Tokens() []lexer.Token {
+	if d.tokens == nil {
+		d.tokens = lexer.LexSource(d.source, token.Latest)
+	}
+	return d.tokens
+}
+
+// codeTokens are the document's tokens without whitespace and comments.
+func (d *Document) codeTokens() []lexer.Token {
+	if d.code == nil {
+		d.code = lexer.Significant(d.Tokens())
+	}
+	return d.code
 }
 
 // Lines returns the document's source split into lines. Read them, don't
 // change them.
 func (d *Document) Lines() []string {
+	if d.lines == nil {
+		d.lines = strings.Split(d.source, "\n")
+	}
 	return d.lines
+}
+
+// line is the text of the document's line i, without its newline.
+func (d *Document) line(i int) string {
+	end := uint32(len(d.source))
+	if i+1 < len(d.offsets) {
+		end = d.offsets[i+1] - 1
+	}
+	return d.source[d.offsets[i]:end]
+}
+
+// Position is where offset is in the document.
+func (d *Document) Position(offset uint32) protocol.Position {
+	line, character := d.offsets.Position(offset)
+	return protocol.Position{Line: line, Character: character}
+}
+
+func (d *Document) offset(pos protocol.Position) uint32 {
+	return offsetOf(d.source, d.offsets, pos)
 }
 
 func (d *Document) URI() string {
@@ -184,15 +224,21 @@ func (d *Document) NameAt(pos protocol.Position) *NameContext {
 }
 
 func (d *Document) nameAt(pos protocol.Position) (*NameContext, cursorDeclarations) {
-	if pos.Line < 0 || pos.Line >= len(d.lines) {
+	if pos.Line < 0 || pos.Line >= len(d.offsets) {
 		return nil, cursorDeclarations{}
 	}
-	line := d.lines[pos.Line]
+	line := d.line(pos.Line)
 	word, wordRange := wordAtLine(line, pos)
 	at := d.declarationsAt(pos)
 	off := at.offset
 	accessKind, member := memberAt(d.tree, d.source, off)
-	called := isCalled(d.result.Tokens, wordRange)
+	var called, declared bool
+	var callback *Callback
+	if word != "" {
+		tokens, start, end := d.codeTokens(), d.offset(wordRange.Start), d.offset(wordRange.End)
+		called, declared = isCalled(tokens, end), isDeclared(tokens, end)
+		callback = d.callbackAt(tokens, start, end)
+	}
 	return &NameContext{
 		URI:          d.uri,
 		Position:     pos,
@@ -207,8 +253,8 @@ func (d *Document) nameAt(pos protocol.Position) (*NameContext, cursorDeclaratio
 		File:         d.views.at(at.ns, pos),
 		Called:       called,
 		FunctionCall: called && accessKind == AccessNone,
-		Callback:     callbackAt(d.result.Tokens, d.lines, wordRange),
-		Declared:     isDeclared(d.result.Tokens, wordRange),
+		Callback:     callback,
+		Declared:     declared,
 	}, at
 }
 

@@ -40,6 +40,7 @@ func TestFunctionCallMarksOnlyANameCalledAsAFunction(t *testing.T) {
 		{"#[Other([1], f(2)), Ar|ea(1)]\nfunction f() {}", false},
 		{"$ar|ea(1);", false},
 		{"echo ar|ea", false},
+		{"switch ($x) { ca|se (float) $y: }", false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.src, func(t *testing.T) {
@@ -60,7 +61,7 @@ func TestFunctionCallMarksOnlyANameCalledAsAFunction(t *testing.T) {
 }
 
 func TestFunctionCallWithoutTokens(t *testing.T) {
-	if isCalled(nil, protocol.Range{End: protocol.Position{Line: 1, Character: 4}}) {
+	if isCalled(nil, 4) {
 		t.Error("no tokens, no call")
 	}
 }
@@ -94,6 +95,12 @@ func TestCallAtFindsTheCalleeAndArgumentFromTokens(t *testing.T) {
 		{"area(b ? c : |", true, "area", 0, ""},
 		{"new static(1, |", true, "static", 1, ""},
 		{"static(|", false, "", 0, ""},
+		{"area(1, (str|ing) $x", true, "area", 1, ""},
+		{"echo \"{$r->area(1, |)}\";", true, "area", 1, ""},
+		{"bar(\"{$r->area(|)}\");", true, "area", 0, ""},
+		{"bar(\"{$r->area()} |\");", true, "bar", 0, ""},
+		{"Room::new(1, |", true, "new", 1, ""},
+		{"area(class: |", true, "area", 0, "class"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.src, func(t *testing.T) {
@@ -126,6 +133,10 @@ func TestCalledMarksAnyNameFollowedByItsArguments(t *testing.T) {
 		"function &ar|ea() {}":        false,
 		"public function &ar|ea() {}": false,
 		"$a & ar|ea(1);":              true,
+		"Room::n|ew();":               true,
+		"$this->cl|ass();":            true,
+		"$type->en|um();":             true,
+		"Room::li|st();":              true,
 	} {
 		full := "<?php\n" + src + "\n"
 		offset := strings.Index(full, "|")
@@ -256,6 +267,9 @@ func TestDeclaredMarksTheNameAFunctionOrMethodDeclares(t *testing.T) {
 		{"/** function ar|ea() */", false},
 		{"echo \"function {$f->ar|ea()}\";", false},
 		{"echo <<<TXT\nfunction {$f->ar|ea()}\nTXT;", false},
+		{"class R { public function en|um() {} }", true},
+		{"class R { public function li|st() {} }", true},
+		{"use function App\\ar|ea;", false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.src, func(t *testing.T) {
@@ -275,21 +289,22 @@ func TestDeclaredMarksTheNameAFunctionOrMethodDeclares(t *testing.T) {
 	}
 }
 
-func TestSpansIsInsideTheToken(t *testing.T) {
-	lit := parser.Token{Kind: parser.TokenStringLiteral, Value: "\"ab\ncd\"", Line: 2, Column: 4}
-	for _, c := range []struct {
-		pos  protocol.Position
+func TestCalledReadsAStringOverSeveralLines(t *testing.T) {
+	for _, tc := range []struct {
+		src  string
 		want bool
 	}{
-		{protocol.Position{Line: 1, Character: 9}, false},
-		{protocol.Position{Line: 2, Character: 4}, false},
-		{protocol.Position{Line: 2, Character: 5}, true},
-		{protocol.Position{Line: 3, Character: 2}, true},
-		{protocol.Position{Line: 3, Character: 3}, false},
-		{protocol.Position{Line: 4, Character: 0}, false},
+		{"echo \"ab\ncd {$r->ar|ea()}\";", true},
+		{"echo \"ab {$r->ar|ea()}\ncd\";", true},
+		{"echo \"ab\ncd ar|ea()\";", false},
+		{"echo 'ab\ncd ar|ea()';", false},
 	} {
-		if got := spans(lit, c.pos); got != c.want {
-			t.Errorf("spans(%v) = %v, want %v", c.pos, got, c.want)
+		src := "<?php\n" + tc.src + "\n"
+		offset := strings.Index(src, "|")
+		src = src[:offset] + src[offset+1:]
+		pos := protocol.Position{Line: strings.Count(src[:offset], "\n"), Character: offset - strings.LastIndex(src[:offset], "\n") - 1}
+		if ctx := Analyze(symbols.NewIndex(), "file:///a.php", src, pos); ctx == nil || ctx.Called != tc.want {
+			t.Errorf("%q: Called = %v, want %v", tc.src, ctx != nil && ctx.Called, tc.want)
 		}
 	}
 }
