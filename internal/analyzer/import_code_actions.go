@@ -5,6 +5,8 @@ import (
 	"strings"
 
 	"github.com/Tusk-PHP/lsp/internal/parser"
+	"github.com/Tusk-PHP/lsp/internal/php/ast"
+	"github.com/Tusk-PHP/lsp/internal/php/lexer"
 	"github.com/Tusk-PHP/lsp/internal/protocol"
 	"github.com/Tusk-PHP/lsp/internal/rule"
 )
@@ -62,18 +64,17 @@ func (a *Analyzer) importUnusedImportQuickFixes(uri, source string, params proto
 	return actions
 }
 
-func (a *Analyzer) importOrganizeImportsAction(uri string, result *parser.ParseResult, file *parser.FileNode, only []protocol.CodeActionKind) *protocol.CodeAction {
+func (a *Analyzer) importOrganizeImportsAction(uri string, toks codeTokens, tree *ast.File, file *parser.FileNode, lexed []lexer.Token, only []protocol.CodeActionKind) *protocol.CodeAction {
 	if !protocol.CodeActionSourceOrganizeImports.In(only) {
 		return nil
 	}
 
-	lines := result.Lines
-	block, ok := safeImportCodeActionBlock(lines, file)
+	block, ok := safeImportCodeActionBlock(toks, file)
 	if !ok {
 		return nil
 	}
 
-	refs := result.ImportReferences()
+	refs := parser.ImportReferencesOf(toks.src, tree, file.Uses, func() []lexer.Token { return lexed })
 	kept := make([]importCodeActionLine, 0, len(block.lines))
 	for _, line := range block.lines {
 		if refs.Used(line.useStmt) {
@@ -96,7 +97,7 @@ func (a *Analyzer) importOrganizeImportsAction(uri string, result *parser.ParseR
 	})
 
 	replacement := renderImportCodeActionBlock(kept)
-	current := strings.Join(lines[block.startLine:block.endLine+1], "\n")
+	current := toks.src[toks.lines[block.startLine]:toks.lineEnd(block.endLine)]
 	if replacement == current {
 		return nil
 	}
@@ -109,7 +110,7 @@ func (a *Analyzer) importOrganizeImportsAction(uri string, result *parser.ParseR
 				uri: {{
 					Range: protocol.Range{
 						Start: protocol.Position{Line: block.startLine, Character: 0},
-						End:   importBlockReplaceEnd(lines, block.endLine),
+						End:   importBlockReplaceEnd(toks, block.endLine),
 					},
 					NewText: replacement,
 				}},
@@ -118,7 +119,7 @@ func (a *Analyzer) importOrganizeImportsAction(uri string, result *parser.ParseR
 	}
 }
 
-func safeImportCodeActionBlock(lines []string, file *parser.FileNode) (importCodeActionBlock, bool) {
+func safeImportCodeActionBlock(toks codeTokens, file *parser.FileNode) (importCodeActionBlock, bool) {
 	if file == nil || len(file.Uses) == 0 {
 		return importCodeActionBlock{}, false
 	}
@@ -128,23 +129,23 @@ func safeImportCodeActionBlock(lines []string, file *parser.FileNode) (importCod
 		endLine:   file.Uses[len(file.Uses)-1].StartLine,
 		lines:     make([]importCodeActionLine, 0, len(file.Uses)),
 	}
-	if block.startLine < 0 || block.endLine >= len(lines) || block.startLine > block.endLine {
+	if block.startLine < 0 || block.endLine >= len(toks.lines) || block.startLine > block.endLine {
 		return importCodeActionBlock{}, false
 	}
 
 	useByLine := make(map[int]parser.UseNode, len(file.Uses))
 	for _, useStmt := range file.Uses {
-		if useStmt.StartLine < 0 || useStmt.StartLine >= len(lines) {
+		if useStmt.StartLine < 0 || useStmt.StartLine >= len(toks.lines) {
 			return importCodeActionBlock{}, false
 		}
-		if !isSimpleImportUseLine(lines[useStmt.StartLine]) {
+		if !isSimpleImportUseLine(toks.line(useStmt.StartLine)) {
 			return importCodeActionBlock{}, false
 		}
 		useByLine[useStmt.StartLine] = useStmt
 	}
 
 	for lineNo := block.startLine; lineNo <= block.endLine; lineNo++ {
-		line := lines[lineNo]
+		line := toks.line(lineNo)
 		if useStmt, ok := useByLine[lineNo]; ok {
 			block.lines = append(block.lines, importCodeActionLine{
 				useStmt: useStmt,
@@ -182,11 +183,11 @@ func renderImportCodeActionBlock(lines []importCodeActionLine) string {
 	return b.String()
 }
 
-func importBlockReplaceEnd(lines []string, endLine int) protocol.Position {
-	if endLine+1 < len(lines) {
+func importBlockReplaceEnd(toks codeTokens, endLine int) protocol.Position {
+	if endLine+1 < len(toks.lines) {
 		return protocol.Position{Line: endLine + 1, Character: 0}
 	}
-	return protocol.Position{Line: endLine, Character: len(lines[endLine])}
+	return protocol.Position{Line: endLine, Character: len(toks.line(endLine))}
 }
 
 func importWholeLineRange(lines []string, line int) protocol.Range {

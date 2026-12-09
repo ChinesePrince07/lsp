@@ -46,9 +46,13 @@ func (t codeTokens) offset(pos protocol.Position) (int, bool) {
 }
 
 func (t codeTokens) line(n int) string {
-	end := len(t.src)
+	return t.src[t.lines[n]:t.lineEnd(n)]
+}
+
+// lineEnd is the offset of the end of line n, before its newline.
+func (t codeTokens) lineEnd(n int) int {
 	if n+1 < len(t.lines) {
-		end = int(t.lines[n+1]) - 1
+		return int(t.lines[n+1]) - 1
 	}
-	return t.src[t.lines[n]:end]
+	return len(t.src)
 }

@@ -199,12 +199,20 @@ func TestGetCodeActionsOrganizeImportsIgnoresMentionsOutsideCode(t *testing.T) {
 	}
 }
 
+func TestGetCodeActionsOrganizeImportsRemovesClassImportsNamedOnlyAsAFunctionOrConstant(t *testing.T) {
+	source := "<?php\nuse App\\Support\\Str;\nuse App\\Models\\Status;\nuse App\\Models\\User;\n\nStr('x');\necho Status;\nnew User();\n"
+	if got, ok := organizeImportsReplacement(t, source); !ok || got != "use App\\Models\\User;" {
+		t.Fatalf("expected only App\\Models\\User to stay, got %q (action %v)", got, ok)
+	}
+}
+
 func TestGetCodeActionsOrganizeImportsKeepsCodeAndDocReferences(t *testing.T) {
 	cases := map[string]string{
 		"param tag":     "<?php\nuse App\\Models\\Post;\nuse App\\Models\\User;\n\n/**\n * @param Post $p\n */\nfunction f($p) { new User(); }\n",
 		"var tag":       "<?php\nuse App\\Models\\Post;\nuse App\\Models\\User;\n\n/** @var Post[] $posts */\n$posts = [new User()];\n",
 		"inline var":    "<?php\nuse App\\Models\\Post;\nuse App\\Models\\User;\n\n/* @var $p Post */\n$p = new User();\n",
 		"interpolation": "<?php\nuse App\\Models\\Post;\nuse App\\Models\\User;\n\necho \"{$app->make(Post::class)}\";\nnew User();\n",
+		"parse error":   "<?php\nuse App\\Models\\Post;\nuse App\\Models\\User;\n\nfunction f() { ) new Post(); }\nnew User();\n",
 	}
 	for name, source := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -235,6 +243,8 @@ func TestOrganizeImportsAgreesWithUnusedImport(t *testing.T) {
 		"<?php\nuse App\\Models\\Post;\nuse App\\Models\\User;\n\nnew post();\n/** @var user $u */\n",
 		"<?php\nuse const App\\LIMIT;\nuse function App\\format;\n\necho FORMAT(limit);\n",
 		"<?php\nuse App\\Backend\\Action;\nuse App\\Models\\Post;\nuse App\\Models\\User;\n\n/**\n * Runs the action for a {@see User}.\n * @param array{post: Post} $row\n */\nfunction f($row) {}\n",
+		"<?php\nuse App\\Support\\Str;\nuse App\\Models\\Status;\nuse App\\Models\\User;\n\nStr('x');\necho Status;\nenum E { case User; }\n",
+		"<?php\nuse App\\Models\\Post;\nuse App\\Models\\User;\n\nfunction f() { ) new Post(); }\n",
 	}
 	rule := &checks.UnusedImportsRule{}
 	for _, source := range sources {

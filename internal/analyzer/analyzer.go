@@ -1404,7 +1404,8 @@ func (a *Analyzer) GetCodeActions(uri, source string, params protocol.CodeAction
 	actions = append(actions, a.unknownClassCodeActions(uri, source, tree, file, params)...)
 	actions = append(actions, a.importUnusedImportQuickFixes(uri, source, params)...)
 	actions = append(actions, IgnoreDiagnosticActions(uri, source, params)...)
-	toks := newCodeTokens(source, lexer.Lex(source, token.Latest))
+	lexed := lexer.Lex(source, token.Latest)
+	toks := newCodeTokens(source, lexed)
 	if action := a.generateConstructorCodeAction(uri, toks, parseResult, params.Context.Only, params.Range.Start); action != nil {
 		actions = append(actions, *action)
 	}
@@ -1416,7 +1417,7 @@ func (a *Analyzer) GetCodeActions(uri, source string, params protocol.CodeAction
 	if action := a.inlineVariableCodeAction(uri, toks, params); action != nil {
 		actions = append(actions, *action)
 	}
-	if action := a.importOrganizeImportsAction(uri, parseResult, file, params.Context.Only); action != nil {
+	if action := a.importOrganizeImportsAction(uri, toks, tree, file, lexed, params.Context.Only); action != nil {
 		actions = append(actions, *action)
 	}
 
