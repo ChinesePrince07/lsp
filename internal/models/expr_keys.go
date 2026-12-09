@@ -51,49 +51,83 @@ func (r *FrameworkArrayResolver) valueKeys(res *resolve.Resolver, file *parser.F
 	return r.ConfigKeys(cfg.Key)
 }
 
+// offsetWrites returns the keys written one by one to v ($v['k'] = …) in the
+// function that v belongs to. An arrow function sees its parent's variables,
+// and a closure those it imports with use, so the writes of the functions
+// they capture from count too.
 func offsetWrites(file *parser.FileNode, v *ast.Variable) []types.ShapeField {
 	src := file.Source
 	name := v.Bounds().Text(src)
-	body := enclosingFunction(file.Tree, v.Start)
+	scopes := enclosingFunctions(file.Tree, v.Start)
+	first := len(scopes) - 1
+	for first > 0 && captures(scopes[first], name, src) {
+		first--
+	}
 	var keys []types.ShapeField
 	seen := make(map[string]bool)
-	ast.Walk(body, func(n ast.Node) bool {
-		if n != body && isFunctionLike(n) {
-			return false
-		}
-		assign, ok := n.(*ast.Assign)
-		if !ok || assign.Op != token.Equals {
+	for _, body := range scopes[first:] {
+		ast.Walk(body, func(n ast.Node) bool {
+			if n != body && isFunctionLike(n) {
+				return false
+			}
+			assign, ok := n.(*ast.Assign)
+			if !ok || assign.Op != token.Equals {
+				return true
+			}
+			dim, ok := assign.Target.(*ast.ArrayDimFetch)
+			if !ok {
+				return true
+			}
+			if target, ok := dim.Array.(*ast.Variable); !ok || target.Bounds().Text(src) != name {
+				return true
+			}
+			if key, ok := ast.StringValue(dim.Dim, src); ok && !seen[key] {
+				seen[key] = true
+				keys = append(keys, types.ShapeField{Key: key})
+			}
 			return true
-		}
-		dim, ok := assign.Target.(*ast.ArrayDimFetch)
-		if !ok {
-			return true
-		}
-		if target, ok := dim.Array.(*ast.Variable); !ok || target.Bounds().Text(src) != name {
-			return true
-		}
-		if key, ok := ast.StringValue(dim.Dim, src); ok && !seen[key] {
-			seen[key] = true
-			keys = append(keys, types.ShapeField{Key: key})
-		}
-		return true
-	})
+		})
+	}
 	return keys
 }
 
-func enclosingFunction(root ast.Node, off uint32) ast.Node {
-	found := root
+// enclosingFunctions returns root and the function-like nodes around off,
+// outermost first.
+func enclosingFunctions(root ast.Node, off uint32) []ast.Node {
+	found := []ast.Node{root}
 	ast.Walk(root, func(n ast.Node) bool {
 		span := n.Bounds()
 		if off < span.Start || off > span.End {
 			return false
 		}
 		if isFunctionLike(n) {
-			found = n
+			found = append(found, n)
 		}
 		return true
 	})
 	return found
+}
+
+// captures reports whether fn takes the variable name from the function
+// around it: an arrow function does unless a parameter shadows it, a closure
+// when its use list names it.
+func captures(fn ast.Node, name, src string) bool {
+	switch f := fn.(type) {
+	case *ast.ArrowFunction:
+		for _, p := range f.Params {
+			if p.Var != nil && p.Var.Bounds().Text(src) == name {
+				return false
+			}
+		}
+		return true
+	case *ast.Closure:
+		for _, u := range f.Uses {
+			if u.Var != nil && u.Var.Bounds().Text(src) == name {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func isFunctionLike(n ast.Node) bool {

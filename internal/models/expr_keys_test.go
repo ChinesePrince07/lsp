@@ -83,6 +83,11 @@ func TestKeys(t *testing.T) {
 			"<?php\nfunction f() {\n    $r = [];\n    $r['a'] = 1;\n    $r['a'] = 2;\n    $r['b'] .= 'x';\n    $r[0] = 1;\n    $r = 3;\n    $o['c'] = 1;\n    $g = function () { $r['inner'] = 1; };\n    ‸$r[''];\n    $r['later'] = 1;\n}\n",
 			[]string{"a", "later"},
 		},
+		{"keys written in the parent, read in an arrow function", nil, "<?php\nfunction f() {\n    $r = [];\n    $r['outer'] = 1;\n    $g = fn () => ‸$r[''];\n}\n", []string{"outer"}},
+		{"keys written in the parent, read in a closure that uses it", nil, "<?php\nfunction f() {\n    $r = [];\n    $r['outer'] = 1;\n    $g = function () use ($r) {\n        $r['inner'] = 1;\n        return ‸$r[''];\n    };\n}\n", []string{"outer", "inner"}},
+		{"a closure that doesn't use it", nil, "<?php\nfunction f() {\n    $r = [];\n    $r['outer'] = 1;\n    $g = function () {\n        $r['inner'] = 1;\n        return ‸$r[''];\n    };\n}\n", []string{"inner"}},
+		{"an arrow function parameter of the same name", nil, "<?php\nfunction f() {\n    $r = [];\n    $r['outer'] = 1;\n    $g = fn ($r) => ‸$r[''];\n}\n", nil},
+		{"nested arrow functions", nil, "<?php\nfunction f() {\n    $r['outer'] = 1;\n    $g = fn () => fn () => ‸$r[''];\n}\n", []string{"outer"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
