@@ -17,8 +17,8 @@ func treeImportReferencesIn(src string, version token.Version) ImportReferences 
 	return ImportReferencesOf(src, tree, FileNodeOf(src, tree).Uses, func() []lexer.Token { return lexer.Lex(src, version) })
 }
 
-// TestImportReferencesOf holds ImportReferencesOf to every case of the old
-// parser's ImportReferences, except where the syntax tree reads a name's role
+// TestImportReferencesOf holds ImportReferencesOf to every case in
+// importReferencesCases, except where the syntax tree reads a name's role
 // better than the tokens around it.
 func TestImportReferencesOf(t *testing.T) {
 	cases := make([]importReferencesCase, 0, len(importReferencesCases))

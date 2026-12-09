@@ -6,10 +6,6 @@ import (
 	"strings"
 )
 
-type tokenSpan struct {
-	start, end int
-}
-
 type importKinds uint8
 
 const (
@@ -40,19 +36,6 @@ type importCollector struct {
 	imported map[string]importKinds
 	used     map[string]importKinds
 	pending  int
-	// phpLexer reads the code in doc comments with php/lexer instead of
-	// this package's tokenizer.
-	phpLexer bool
-}
-
-func (r *ParseResult) ImportReferences() ImportReferences {
-	var uses []UseNode
-	for _, ns := range r.Namespaces {
-		uses = append(uses, ns.Uses...)
-	}
-	c := newImportCollector(uses)
-	c.collect(r.Tokens, r.importSpans)
-	return ImportReferences{used: c.used}
 }
 
 func (refs ImportReferences) Used(u UseNode) bool {
@@ -73,52 +56,6 @@ func appendImportKey(dst []byte, name string, kinds importKinds) []byte {
 		dst = append(dst, c)
 	}
 	return dst
-}
-
-func (c *importCollector) collect(tokens []Token, skip []tokenSpan) {
-	for i := 0; i < len(tokens) && c.pending > 0; i++ {
-		if len(skip) > 0 && i == skip[0].start {
-			i = skip[0].end - 1
-			skip = skip[1:]
-			continue
-		}
-		switch tok := tokens[i]; tok.Kind {
-		case TokenIdentifier:
-			c.mark(tok.Value, nameImportKinds(tokens, i))
-		case TokenDocComment:
-			c.markDocComment(tok.Value)
-		case TokenComment:
-			if isAnnotationComment(tok.Value) {
-				c.markDocComment(tok.Value)
-			}
-		case TokenStringLiteral:
-			c.collect(InterpolatedTokens(tok), nil)
-		}
-	}
-}
-
-func nameImportKinds(tokens []Token, i int) importKinds {
-	switch significantKind(tokens, PrevSignificant(tokens, i-1)) {
-	case TokenBackslash, TokenArrow, TokenDoubleColon,
-		TokenNamespace, TokenFunction, TokenClass, TokenInterface, TokenTrait, TokenEnum:
-		return 0
-	case TokenNew:
-		return classImport
-	}
-	switch significantKind(tokens, NextSignificant(tokens, i+1)) {
-	case TokenBackslash, TokenDoubleColon:
-		return classImport
-	case TokenOpenParen:
-		return classImport | functionImport
-	}
-	return classImport | constImport
-}
-
-func significantKind(tokens []Token, i int) TokenKind {
-	if i < 0 {
-		return TokenEOF
-	}
-	return tokens[i].Kind
 }
 
 func isAnnotationComment(comment string) bool {

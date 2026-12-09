@@ -3,6 +3,8 @@ package parser
 import (
 	"strings"
 
+	"github.com/Tusk-PHP/lsp/internal/php/lexer"
+	"github.com/Tusk-PHP/lsp/internal/php/token"
 	"github.com/Tusk-PHP/lsp/internal/types"
 )
 
@@ -61,22 +63,26 @@ func docParamCode(s string) (code, rest string) {
 	if s == "" || s[0] == ',' || s[0] == ')' {
 		return "", s
 	}
-	tokens, _ := tokenizeFrom(s, false)
+	tokens := lexer.LexCode(s, token.Latest)
 	depth := 0
-	for _, tok := range tokens {
-		switch tok.Kind {
-		case TokenOpenParen, TokenOpenBracket, TokenOpenBrace:
+	for i := 0; i < len(tokens); i++ {
+		switch tok := tokens[i]; tok.Kind {
+		case token.LeftParen, token.LeftBracket, token.LeftBrace, token.Attribute:
 			depth++
-		case TokenCloseBracket, TokenCloseBrace:
+		case token.RightBracket, token.RightBrace:
 			depth--
-		case TokenCloseParen:
+		case token.RightParen:
 			if depth == 0 {
-				return strings.TrimSpace(s[:tok.Offset]), s[tok.Offset:]
+				return strings.TrimSpace(s[:tok.Start]), s[tok.Start:]
 			}
 			depth--
-		case TokenComma:
+		case token.Comma:
 			if depth == 0 {
-				return strings.TrimSpace(s[:tok.Offset]), s[tok.Offset:]
+				return strings.TrimSpace(s[:tok.Start]), s[tok.Start:]
+			}
+		default:
+			if lexer.OpensLiteral(tok.Kind) {
+				i = lexer.LiteralEnd(tokens, i)
 			}
 		}
 	}

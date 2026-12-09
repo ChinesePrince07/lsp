@@ -121,9 +121,9 @@ func TestPHPSuppressionsWithoutMarker(t *testing.T) {
 func TestPHPSuppressionsFromSharedTokens(t *testing.T) {
 	source := "<?php\n/**\n * @return int\n */\n// @tusk-ignore unknown-member\n#[\\Attr]\nfunction f() { return $a->b(); } // @phpstan-ignore variable.undefined\n"
 	shared := &Shared{}
-	shared.parse(source)
+	shared.lex(source)
 	if got, want := PHPSuppressions(source, shared), PHPSuppressions(source, nil); !reflect.DeepEqual(got, want) {
-		t.Errorf("from the shared parse: got %#v, want %#v", got, want)
+		t.Errorf("from the shared tokens: got %#v, want %#v", got, want)
 	}
 }
 

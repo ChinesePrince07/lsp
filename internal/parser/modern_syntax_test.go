@@ -6,6 +6,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/Tusk-PHP/lsp/internal/php/token"
 )
 
 // testdataRoot returns the absolute path to testdata/ relative to this file.
@@ -16,49 +18,8 @@ func testdataRoot(t *testing.T) string {
 	return filepath.Join(filepath.Dir(file), "..", "..", "testdata")
 }
 
-// TestH2PipeOperatorToken verifies that the PHP 8.5 pipe operator |> is
-// tokenized as a single distinct TokenPipeArrow token and not as two separate
-// tokens (TokenPipe + TokenUnknown).
-func TestH2PipeOperatorToken(t *testing.T) {
-	t.Helper()
-	src := `<?php
-$result = 3 |> double(...) |> addOne(...);
-$val = 5 |> $process;
-`
-	result := New().Parse(src)
-
-	var pipeArrows []Token
-	for _, tok := range result.Tokens {
-		if tok.Kind == TokenPipeArrow {
-			pipeArrows = append(pipeArrows, tok)
-		}
-		// The single-char '|' must NOT appear as a standalone token for |>
-		if tok.Kind == TokenPipe {
-			// TokenPipe is valid for union types; check it is not a '|' from '|>'
-			if tok.Value == "|" {
-				// Verify this is not followed by '>' in the token stream
-				// (which would indicate the two-char tokenizer missed the pair)
-				for _, next := range result.Tokens {
-					if next.Line == tok.Line && next.Column == tok.Column+1 && next.Value == ">" {
-						t.Errorf("line %d col %d: '|>' was split into two tokens instead of one TokenPipeArrow", tok.Line, tok.Column)
-					}
-				}
-			}
-		}
-	}
-
-	if len(pipeArrows) != 3 {
-		t.Errorf("expected 3 TokenPipeArrow tokens, got %d", len(pipeArrows))
-	}
-	for _, tok := range pipeArrows {
-		if tok.Value != "|>" {
-			t.Errorf("TokenPipeArrow has unexpected value %q (want \"|>\")", tok.Value)
-		}
-	}
-}
-
-// TestH2PipeOperatorPreservesUnionTypes checks that adding |> does not break
-// union-type parsing — TokenPipe still works in type positions.
+// TestH2PipeOperatorPreservesUnionTypes checks that union types still read
+// in type positions alongside the |> operator.
 func TestH2PipeOperatorPreservesUnionTypes(t *testing.T) {
 	t.Helper()
 	src := `<?php
@@ -67,7 +28,7 @@ class Foo {
     public function bar(int|float $n): string|null {}
 }
 `
-	result := New().Parse(src)
+	result := ParseFile(src, token.Latest)
 	if len(result.Errors) != 0 {
 		for _, e := range result.Errors {
 			t.Errorf("unexpected parse error: line %d: %s", e.Line, e.Message)
@@ -81,28 +42,27 @@ class Foo {
 		t.Fatalf("expected 1 property, got %d", len(cls.Properties))
 	}
 	prop := cls.Properties[0]
-	if prop.Type != "int|string" {
+	if prop.Type.Name != "int|string" {
 		t.Errorf("union property type: want %q, got %q", "int|string", prop.Type)
 	}
 	if len(cls.Methods) != 1 {
 		t.Fatalf("expected 1 method, got %d", len(cls.Methods))
 	}
 	m := cls.Methods[0]
-	if m.ReturnType != "string|null" {
+	if m.ReturnType.Name != "string|null" {
 		t.Errorf("method return type: want %q, got %q", "string|null", m.ReturnType)
 	}
 }
 
 // TestH2PipeOperatorPhp85FileParseClean verifies that the php85.php testdata
-// fixture (which contains |> expressions) parses with zero errors now that
-// |> is tokenized as TokenPipeArrow.
+// fixture (which contains |> expressions) parses with zero errors.
 func TestH2PipeOperatorPhp85FileParseClean(t *testing.T) {
 	t.Helper()
 	src, err := os.ReadFile(filepath.Join(testdataRoot(t), "php-features", "php85.php"))
 	if err != nil {
 		t.Fatalf("cannot read php85.php: %v", err)
 	}
-	result := New().Parse(string(src))
+	result := ParseFile(string(src), token.Latest)
 	if len(result.Errors) != 0 {
 		for _, e := range result.Errors {
 			t.Errorf("php85.php: parse error at line %d: %s", e.Line, e.Message)
@@ -115,7 +75,7 @@ func TestH2PipeOperatorPhp85FileParseClean(t *testing.T) {
 }
 
 // TestH1PropertyHooksAreParsed verifies that PHP 8.4 property hooks are
-// correctly recorded on PropertyDef.Hooks, and that variables inside hook
+// correctly recorded on PropertyNode.Hooks, and that variables inside hook
 // bodies (like $this, $value) are NOT misinterpreted as class properties.
 func TestH1PropertyHooksAreParsed(t *testing.T) {
 	t.Helper()
@@ -192,13 +152,13 @@ class Foo {
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			t.Helper()
-			result := New().Parse(tc.src)
+			result := ParseFile(tc.src, token.Latest)
 			if len(result.Errors) != 0 {
 				for _, e := range result.Errors {
 					t.Errorf("parse error at line %d: %s", e.Line, e.Message)
 				}
 			}
-			var cls *ClassDef
+			var cls *ClassNode
 			for i := range result.Classes {
 				if result.Classes[i].Name == tc.className {
 					cls = &result.Classes[i]
@@ -215,7 +175,7 @@ class Foo {
 				}
 			}
 			// Find the target property
-			var prop *PropertyDef
+			var prop *PropertyNode
 			for i := range cls.Properties {
 				if cls.Properties[i].Name == tc.propName {
 					prop = &cls.Properties[i]
@@ -225,7 +185,7 @@ class Foo {
 			if prop == nil {
 				t.Fatalf("property %s not found in class %s (have %d props)", tc.propName, tc.className, len(cls.Properties))
 			}
-			if prop.Type != tc.wantType {
+			if prop.Type.Name != tc.wantType {
 				t.Errorf("property %s type: want %q, got %q", tc.propName, tc.wantType, prop.Type)
 			}
 			if len(prop.Hooks) != len(tc.wantHooks) {
@@ -251,14 +211,14 @@ func TestH1PropertyHooksPhp84FileParseClean(t *testing.T) {
 	if err != nil {
 		t.Fatalf("cannot read php84.php: %v", err)
 	}
-	result := New().Parse(string(src))
+	result := ParseFile(string(src), token.Latest)
 	if len(result.Errors) != 0 {
 		for _, e := range result.Errors {
 			t.Errorf("php84.php: parse error at line %d: %s", e.Line, e.Message)
 		}
 	}
 
-	findClass := func(name string) *ClassDef {
+	findClass := func(name string) *ClassNode {
 		for i := range result.Classes {
 			if result.Classes[i].Name == name {
 				return &result.Classes[i]
@@ -278,7 +238,7 @@ func TestH1PropertyHooksPhp84FileParseClean(t *testing.T) {
 			t.Errorf("Temperature class: spurious property %s (from hook body)", p.Name)
 		}
 	}
-	findProp := func(cls *ClassDef, name string) *PropertyDef {
+	findProp := func(cls *ClassNode, name string) *PropertyNode {
 		for i := range cls.Properties {
 			if cls.Properties[i].Name == name {
 				return &cls.Properties[i]
@@ -316,8 +276,8 @@ func TestH1PropertyHooksPhp84FileParseClean(t *testing.T) {
 
 // TestH3AsymmetricVisibilityParsed verifies that PHP 8.4 asymmetric-visibility
 // modifiers like "public private(set)" are parsed correctly: the primary
-// (read) visibility is recorded in PropertyDef.Visibility and the secondary
-// (write) visibility is in PropertyDef.SetVisibility.
+// (read) visibility is recorded in PropertyNode.Visibility and the secondary
+// (write) visibility is in PropertyNode.SetVisibility.
 func TestH3AsymmetricVisibilityParsed(t *testing.T) {
 	t.Helper()
 	tests := []struct {
@@ -378,7 +338,7 @@ class Foo {
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			t.Helper()
-			result := New().Parse(tc.src)
+			result := ParseFile(tc.src, token.Latest)
 			if len(result.Errors) != 0 {
 				for _, e := range result.Errors {
 					t.Errorf("parse error at line %d: %s", e.Line, e.Message)
@@ -388,7 +348,7 @@ class Foo {
 				t.Fatal("no classes parsed")
 			}
 			cls := result.Classes[0]
-			var prop *PropertyDef
+			var prop *PropertyNode
 			for i := range cls.Properties {
 				if cls.Properties[i].Name == tc.propName {
 					prop = &cls.Properties[i]
@@ -404,7 +364,7 @@ class Foo {
 			if prop.SetVisibility != tc.wantSetVis {
 				t.Errorf("SetVisibility: want %q, got %q", tc.wantSetVis, prop.SetVisibility)
 			}
-			if prop.Type != tc.wantType {
+			if prop.Type.Name != tc.wantType {
 				t.Errorf("Type: want %q, got %q", tc.wantType, prop.Type)
 			}
 		})
@@ -419,14 +379,14 @@ func TestH3AsymmetricVisibilityPhp84FileParseClean(t *testing.T) {
 	if err != nil {
 		t.Fatalf("cannot read php84.php: %v", err)
 	}
-	result := New().Parse(string(src))
+	result := ParseFile(string(src), token.Latest)
 	if len(result.Errors) != 0 {
 		for _, e := range result.Errors {
 			t.Errorf("php84.php: parse error at line %d: %s", e.Line, e.Message)
 		}
 	}
 
-	var userClass *ClassDef
+	var userClass *ClassNode
 	for i := range result.Classes {
 		if result.Classes[i].Name == "User" {
 			userClass = &result.Classes[i]
@@ -440,7 +400,7 @@ func TestH3AsymmetricVisibilityPhp84FileParseClean(t *testing.T) {
 		t.Errorf("User class: want 3 properties, got %d", len(userClass.Properties))
 	}
 
-	findProp := func(name string) *PropertyDef {
+	findProp := func(name string) *PropertyNode {
 		for i := range userClass.Properties {
 			if userClass.Properties[i].Name == name {
 				return &userClass.Properties[i]
@@ -527,7 +487,7 @@ function resolveEnv(): string
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			t.Helper()
-			result := New().Parse(tc.src)
+			result := ParseFile(tc.src, token.Latest)
 			if len(result.Errors) != 0 {
 				for _, e := range result.Errors {
 					t.Errorf("parse error at line %d: %s", e.Line, e.Message)
@@ -552,7 +512,7 @@ func TestH4DynamicConstFetchPhp83FileParseClean(t *testing.T) {
 	if err != nil {
 		t.Fatalf("cannot read php83.php: %v", err)
 	}
-	result := New().Parse(string(src))
+	result := ParseFile(string(src), token.Latest)
 	if len(result.Errors) != 0 {
 		for _, e := range result.Errors {
 			t.Errorf("php83.php: parse error at line %d: %s", e.Line, e.Message)
@@ -561,7 +521,7 @@ func TestH4DynamicConstFetchPhp83FileParseClean(t *testing.T) {
 
 	// Colors class must be present and intact (it is the class whose constants are
 	// dynamically fetched via Colors::{$name} in the getColor() function)
-	var colorsClass *ClassDef
+	var colorsClass *ClassNode
 	for i := range result.Classes {
 		if result.Classes[i].Name == "Colors" {
 			colorsClass = &result.Classes[i]
@@ -600,7 +560,7 @@ interface Readable {
     public string $name { get; }
 }
 `
-	result := New().Parse(string(src))
+	result := ParseFile(string(src), token.Latest)
 	if len(result.Errors) != 0 {
 		for _, e := range result.Errors {
 			t.Errorf("parse error at line %d: %s", e.Line, e.Message)
@@ -640,7 +600,7 @@ class Registry
 
 function &globalRef(array &$a) { return $a; }
 `
-	r := New().Parse(src)
+	r := ParseFile(src, token.Latest)
 	if len(r.Classes) != 1 {
 		t.Fatalf("want 1 class, got %d", len(r.Classes))
 	}

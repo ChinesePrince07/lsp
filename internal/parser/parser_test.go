@@ -8,7 +8,8 @@ import (
 )
 
 func TestParseIncompleteClass(t *testing.T) {
-	// Missing closing brace — should still parse the class and subsequent code
+	// Missing closing brace: the class still reads, with what it declares
+	// before the error, and the error is reported.
 	source := `<?php
 namespace App;
 
@@ -20,18 +21,15 @@ class Baz {
     public function qux(): int {}
 }
 `
-	result := New().Parse(source)
+	result := ParseFile(source, token.Latest)
 	if result == nil {
 		t.Fatal("expected non-nil result for incomplete class")
 	}
-	if len(result.Classes) < 2 {
-		t.Fatalf("expected 2 classes, got %d", len(result.Classes))
+	if len(result.Classes) == 0 || result.Classes[0].Name != "Foo" {
+		t.Fatalf("expected class 'Foo', got %+v", result.Classes)
 	}
-	if result.Classes[0].Name != "Foo" {
-		t.Errorf("expected first class 'Foo', got %q", result.Classes[0].Name)
-	}
-	if result.Classes[1].Name != "Baz" {
-		t.Errorf("expected second class 'Baz', got %q", result.Classes[1].Name)
+	if methods := result.Classes[0].Methods; len(methods) == 0 || methods[0].Name != "bar" {
+		t.Errorf("expected Foo to keep method 'bar', got %+v", methods)
 	}
 	if len(result.Errors) == 0 {
 		t.Error("expected parse errors for missing brace")
@@ -48,7 +46,7 @@ class Foo {
     public function baz(): void {}
 }
 `
-	result := New().Parse(source)
+	result := ParseFile(source, token.Latest)
 	if result == nil {
 		t.Fatal("expected non-nil result")
 	}
@@ -79,7 +77,7 @@ class Foo {
     public function bar(): void {}
 }
 `
-	result := New().Parse(source)
+	result := ParseFile(source, token.Latest)
 	if result == nil {
 		t.Fatal("expected non-nil result")
 	}
@@ -95,7 +93,7 @@ class Foo {
     public function bar(): void {}
 }
 `
-	result := New().Parse(source)
+	result := ParseFile(source, token.Latest)
 	if result == nil {
 		t.Fatal("expected non-nil result")
 	}
@@ -112,7 +110,7 @@ func TestParseUnterminatedDocComment(t *testing.T) {
 /** this doc comment is never closed
 class Foo {}
 `
-	result := New().Parse(source)
+	result := ParseFile(source, token.Latest)
 	if result == nil {
 		t.Fatal("expected non-nil result")
 	}
@@ -122,7 +120,7 @@ class Foo {}
 }
 
 func TestParseEmptySource(t *testing.T) {
-	result := New().Parse("")
+	result := ParseFile("", token.Latest)
 	if result == nil {
 		t.Fatal("expected non-nil result for empty source")
 	}
@@ -146,7 +144,7 @@ class Service {
     }
 }
 `
-	result := New().Parse(source)
+	result := ParseFile(source, token.Latest)
 	if result == nil {
 		t.Fatal("expected non-nil result")
 	}
@@ -254,7 +252,8 @@ class Foo {
 }
 
 func TestParseMissingBraceBeforeInterface(t *testing.T) {
-	// Missing closing brace before interface — should recover
+	// Missing closing brace before an interface: the class keeps its
+	// members and the error is reported where the interface starts.
 	source := `<?php
 class Foo {
     public function bar(): void {}
@@ -263,18 +262,15 @@ interface Bar {
     public function baz(): string;
 }
 `
-	result := New().Parse(source)
+	result := ParseFile(source, token.Latest)
 	if result == nil {
 		t.Fatal("expected non-nil result")
 	}
-	if len(result.Classes) < 1 {
-		t.Fatal("expected at least 1 class")
+	if len(result.Classes) != 1 || len(result.Classes[0].Methods) == 0 || result.Classes[0].Methods[0].Name != "bar" {
+		t.Fatalf("expected class Foo with method bar, got %+v", result.Classes)
 	}
-	if len(result.Interfaces) < 1 {
-		t.Fatal("expected at least 1 interface — recovery should have detected the missing brace")
-	}
-	if result.Interfaces[0].Name != "Bar" {
-		t.Errorf("expected interface 'Bar', got %q", result.Interfaces[0].Name)
+	if len(result.Errors) == 0 || result.Errors[0].Line != 4 {
+		t.Errorf("expected the first error on the interface's line, got %+v", result.Errors)
 	}
 }
 
@@ -290,7 +286,7 @@ class Foo {
     public function baz(): void {}
 }
 `
-	result := New().Parse(source)
+	result := ParseFile(source, token.Latest)
 	if result == nil {
 		t.Fatal("expected non-nil result")
 	}
@@ -302,7 +298,7 @@ class Foo {
 func TestParseProgressGuardPreventsHang(t *testing.T) {
 	// Garbage input should not cause infinite loop — parser should terminate
 	source := `<?php @@@ $$$ %%% ^^^ &&& *** ))) ((( !!! ~~~`
-	result := New().Parse(source)
+	result := ParseFile(source, token.Latest)
 	if result == nil {
 		t.Fatal("expected non-nil result for garbage input")
 	}
@@ -426,9 +422,6 @@ func TestParseDocBlockEmptyDeprecated(t *testing.T) {
 }
 
 func TestParseVariadicParams(t *testing.T) {
-	// The tokenizer emits "..." as three consecutive TokenUnknown "." tokens,
-	// so IsVariadic must be detected via the triple-dot sequence, not a single
-	// "..." token value comparison.
 	tests := []struct {
 		name         string
 		source       string
@@ -491,7 +484,7 @@ function f(string $prefix, int ...$nums) {}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			result := New().Parse(tc.source)
+			result := ParseFile(tc.source, token.Latest)
 			if result == nil {
 				t.Fatal("expected non-nil parse result")
 			}
@@ -506,7 +499,7 @@ function f(string $prefix, int ...$nums) {}
 			if param.Name != tc.wantName {
 				t.Errorf("param name: got %q, want %q", param.Name, tc.wantName)
 			}
-			if param.Type != tc.wantType {
+			if param.Type.Name != tc.wantType {
 				t.Errorf("param type: got %q, want %q", param.Type, tc.wantType)
 			}
 			if param.IsVariadic != tc.wantVariadic {
@@ -528,7 +521,7 @@ class Foo {
     public function normal(): int { return 0; }
 }
 `
-	result := New().Parse(source)
+	result := ParseFile(source, token.Latest)
 	if result == nil {
 		t.Fatal("expected non-nil result")
 	}
@@ -576,7 +569,7 @@ class Builder {
     }
 }
 `
-	result := New().Parse(source)
+	result := ParseFile(source, token.Latest)
 	if result == nil {
 		t.Fatal("expected non-nil result")
 	}

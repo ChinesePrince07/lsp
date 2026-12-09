@@ -120,6 +120,11 @@ type PropertyNode struct {
 	Hooks         []PropertyHook // PHP 8.4 property hooks (get/set accessors)
 }
 
+// PropertyHook represents a single get or set accessor in a PHP 8.4 property hook block.
+type PropertyHook struct {
+	Kind string // "get" or "set"
+}
+
 type MethodNode struct {
 	Attributes []AttributeDef
 	Name       string
@@ -274,6 +279,14 @@ type FileNode struct {
 	Defines          []ConstantNode
 	Errors           []ParseError
 	Clean            bool
+}
+
+// ParseError is a syntax error the parser recovered from, at a 0-based line
+// and byte column.
+type ParseError struct {
+	Message string
+	Line    int
+	Column  int
 }
 
 type DocParam struct {

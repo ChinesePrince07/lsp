@@ -16,28 +16,12 @@ import (
 // version of a file and give it to each rule; a rule without one parses the
 // file itself.
 type Shared struct {
-	source string
-	result *parser.ParseResult
-	parsed bool
 	syntax *fileSyntax
 	file   *parser.FileNode
 
 	lexedSource string
 	lexed       []lexer.Token
 	code        *fileCodeTokens
-}
-
-// parse returns the old parser's parse of source, done once per Shared and
-// source. The result is shared between rules: read it, don't change it. Only
-// the unused imports rule still reads it, for its import references.
-func (s *Shared) parse(source string) *parser.ParseResult {
-	if s == nil {
-		return parser.New().Parse(source)
-	}
-	if !s.parsed || s.source != source {
-		s.source, s.result, s.parsed = source, parser.New().Parse(source), true
-	}
-	return s.result
 }
 
 // lex returns the new lexer's tokens of source, all of them, worked out once

@@ -27,12 +27,7 @@ func (c *importCollector) markDocComment(comment string) {
 }
 
 func (c *importCollector) markDocCode(code string) {
-	if c.phpLexer {
-		c.collectLexed(code, lexer.LexCode(code, token.Latest), nil)
-		return
-	}
-	tokens, _ := tokenizeFrom(code, false)
-	c.collect(tokens, nil)
+	c.collectLexed(code, lexer.LexCode(code, token.Latest), nil)
 }
 
 func (c *importCollector) markInlineDocTags(comment string) {

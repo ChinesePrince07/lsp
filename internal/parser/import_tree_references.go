@@ -19,7 +19,6 @@ import (
 // reads) is a comment.
 func ImportReferencesOf(src string, tree *ast.File, uses []UseNode, lexed func() []lexer.Token) ImportReferences {
 	c := newImportCollector(uses)
-	c.phpLexer = true
 	if c.pending == 0 || tree == nil {
 		return ImportReferences{used: c.used}
 	}

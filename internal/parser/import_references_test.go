@@ -63,12 +63,6 @@ var importReferencesCases = []importReferencesCase{
 	{"doc comment words keep the import's spelling", "<?php\nuse A\\Post;\nuse function A\\fmt;\nuse const A\\MAX;\n/** Loads the post, @see FMT() max */\n", map[string]bool{"Post": false, "function fmt": false, "const MAX": false}},
 }
 
-func TestImportReferences(t *testing.T) {
-	runImportReferencesCases(t, importReferencesCases, func(src string) ImportReferences {
-		return New().Parse(src).ImportReferences()
-	})
-}
-
 func runImportReferencesCases(t *testing.T, cases []importReferencesCase, refsOf func(string) ImportReferences) {
 	t.Helper()
 	for _, tc := range cases {
@@ -93,7 +87,7 @@ func TestImportReferencesRejectsUnknownKind(t *testing.T) {
 			t.Fatal("Used with an unknown import kind did not panic")
 		}
 	}()
-	New().Parse("<?php\n").ImportReferences().Used(UseNode{Alias: "Post", Kind: "type"})
+	treeImportReferences("<?php\n").Used(UseNode{Alias: "Post", Kind: "type"})
 }
 
 type importDocReferencesCase struct {
@@ -160,12 +154,6 @@ var importDocReferencesCases = []importDocReferencesCase{
 	{"prose", "/**\n * Ajax grid action.\n * Executes the Post command.\n */", map[string]bool{"Action": false, "Command": false, "Post": false}},
 	{"names and descriptions", "/**\n * @param OrderPaymentInterface $payment the Post to load\n * @return void Returns no User\n * @deprecated use Tag instead\n * @todo Comment\n */", map[string]bool{"Payment": false, "Post": false, "User": false, "Tag": false, "Comment": false, "OrderPaymentInterface": true}},
 	{"description lines after a tag", "/**\n * @param Post $p\n *     loaded from the User table\n */", map[string]bool{"Post": true, "User": false}},
-}
-
-func TestImportReferencesInDocComments(t *testing.T) {
-	runImportDocReferencesCases(t, importDocReferencesCases, func(src string) ImportReferences {
-		return New().Parse(src).ImportReferences()
-	})
 }
 
 func runImportDocReferencesCases(t *testing.T, cases []importDocReferencesCase, refsOf func(string) ImportReferences) {

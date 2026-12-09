@@ -134,3 +134,10 @@ func TestForEachDocTagTypeOfMethod(t *testing.T) {
 		})
 	}
 }
+
+func TestDocParamDefaultInUnterminatedComment(t *testing.T) {
+	code, rest := docParamCode("1 /* a,")
+	if code != "1 /* a," || rest != "" {
+		t.Fatalf("docParamCode = %q, %q, want the whole default and nothing after it", code, rest)
+	}
+}

@@ -56,28 +56,12 @@ func TestPhpFeaturesParseClean(t *testing.T) {
 			}()
 			if fileNode == nil {
 				t.Errorf("ParseFile returned nil for %s", name)
-			}
-
-			// Use the parser directly to check for parse errors; clean modern PHP must
-			// produce zero errors.
-			var result *ParseResult
-			func() {
-				defer func() {
-					if r := recover(); r != nil {
-						t.Errorf("Parse() panicked on %s: %v", name, r)
-					}
-				}()
-				result = New().Parse(sourceStr)
-			}()
-			if result == nil {
-				t.Errorf("Parse() returned nil for %s", name)
 				return
 			}
-			if len(result.Errors) != 0 {
-				for _, e := range result.Errors {
-					t.Errorf("%s: unexpected parse error at line %d col %d: %s",
-						name, e.Line, e.Column, e.Message)
-				}
+			// Clean modern PHP must produce zero errors.
+			for _, e := range fileNode.Errors {
+				t.Errorf("%s: unexpected parse error at line %d col %d: %s",
+					name, e.Line, e.Column, e.Message)
 			}
 		})
 	}
@@ -127,21 +111,7 @@ func TestTempestFixtureParseNoPanic(t *testing.T) {
 				return
 			}
 
-			// Also exercise the direct parser; log (but do not fail on) parse errors.
-			var result *ParseResult
-			func() {
-				defer func() {
-					if r := recover(); r != nil {
-						t.Errorf("Parse() panicked on %s: %v", rel, r)
-					}
-				}()
-				result = New().Parse(sourceStr)
-			}()
-			if result == nil {
-				t.Errorf("Parse() returned nil for %s", rel)
-				return
-			}
-			for _, e := range result.Errors {
+			for _, e := range fileNode.Errors {
 				t.Logf("%s: parse error at line %d col %d: %s",
 					rel, e.Line, e.Column, e.Message)
 			}

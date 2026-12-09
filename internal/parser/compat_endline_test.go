@@ -64,7 +64,7 @@ $x = new class {
 
 func TestEndLineIsTheLineOfTheClosingBrace(t *testing.T) {
 	src := "<?php\nclass A {\n    public function f() {\n    }\n    abstract function g();\n}\n\ninterface I {}\ntrait T {\n}\nenum E {\n}\nfunction h() {\n}\n"
-	r := New().Parse(src)
+	r := ParseFile(src, token.Latest)
 	got := map[string]int{}
 	for _, c := range r.Classes {
 		got[c.Name] = c.EndLine

@@ -18,7 +18,7 @@ if (false) {
 
 class Plain {}
 `
-	result := New().Parse(source)
+	result := ParseFile(source, token.Latest)
 	want := map[string]bool{"Listener": true, "Plain": false}
 	if len(result.Classes) != len(want) {
 		t.Fatalf("want %d classes, got %+v", len(want), result.Classes)

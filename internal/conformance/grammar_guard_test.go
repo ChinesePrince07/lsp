@@ -88,7 +88,7 @@ func (r *Reader) method(s string)      { parser.ParseFileIn(s, r.index.Grammars(
 func perFile(idx *Index, u, s string)  { parser.ParseFileIn(s, idx.GrammarOf(u)) }
 func narrowed(idx *Index, u, s string) { g := idx.GrammarOf(u); parser.ParseFileIn(s, g) }
 func compared(idx *Index) bool         { return idx.Grammars() == phpparser.AnyGrammar() }
-func other(s string)                   { parser.New().Parse(s) }
+func other(s string)                   { parser.ParseFile(s, token.PHP74) }
 func fresh(e entry) *Index             { return symbols.NewIndexFor(e.grammars()) }
 func empty() *Index                    { return NewIndexFor(phpparser.AnyGrammar()) }
 `
