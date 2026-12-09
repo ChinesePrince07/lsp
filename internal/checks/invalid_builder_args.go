@@ -53,7 +53,7 @@ func (r *InvalidBuilderArgRule) Check(file *parser.FileNode, source string, _ *s
 	}
 	syntax := r.Shared.tree(source, file.Grammar)
 	var findings []Finding
-	joins := &builderJoins{source: source}
+	joins := &builderJoins{source: source, shared: r.Shared}
 	for _, m := range syntax.references().members {
 		if !m.call() || len(m.args.Args) == 0 {
 			continue
@@ -67,13 +67,14 @@ func (r *InvalidBuilderArgRule) Check(file *parser.FileNode, source string, _ *s
 
 type builderJoins struct {
 	source string
+	shared *Shared
 	tokens []parser.Token
 	doc    *scope.Document
 }
 
 func (j *builderJoins) mayBeJoined(line, col int) bool {
 	if j.tokens == nil {
-		j.tokens = parser.New().Parse(j.source).Tokens
+		j.tokens = j.shared.parse(j.source).Tokens
 		j.doc = scope.Collect(j.source)
 	}
 	return frameworklaravel.BuilderMayBeJoined(j.tokens, j.doc, line, col)
