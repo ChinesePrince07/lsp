@@ -190,7 +190,7 @@ Every feature goes through these, so completion, hover, definition, references, 
 
 - **`source`** (package `sourcectx`, `sourcectx.Analyze`): what is under the cursor: access kind (instance, static, …), the enclosing function, closure, method and class, and the namespace and imports in effect at that position.
 - **`scope`**: variables, parameters, closure captures (including implicit `fn` captures), `foreach`/`catch` bindings, destructuring, grouped imports.
-- **`resolve`**: types. PHPDoc (unions, intersections, shapes, literals, conditional types, `@phpstan-`/`@psalm-` tags), generics and templates, type aliases, class-string bindings, variable types with branch-aware narrowing, and one member-chain walker, `Resolver.AccessOwnerType`, that every feature uses. Results are memoised per index generation.
+- **`resolve`**: types. PHPDoc (unions, intersections, shapes, literals, conditional types, `@phpstan-`/`@psalm-` tags), generics and templates, type aliases, class-string bindings, variable types with branch-aware narrowing, and one typer for expressions, `typeOf`, that reads the file's syntax tree and that every feature uses (`NodeType` for a node, `ReceiverAt`/`ReceiverTypeAt`/`CallTypeAt` at the cursor). Results are memoised per index generation.
 
 ### Providers
 
@@ -245,10 +245,10 @@ User hovers "info" in $this->logger->info()
 textDocument/hover {uri, position}
   ↓
 Server.handleHover → hover.Provider.GetHover(uri, source, position)
-  ├─ sourcectx.Analyze → instance access, subject "$this->logger"
-  ├─ resolve.Resolver.AccessOwnerType walks left (the walker completion,
-  │  definition, inlay hints and diagnostics share):
-  │    "info" ← "->" ← "logger" ← "->" ← "$this"
+  ├─ resolve.Resolver.ReceiverTypeAt finds the member access at the cursor
+  │  in the file's syntax tree and types its receiver with typeOf (the typer
+  │  completion, definition, inlay hints and diagnostics share):
+  │    $this->logger->info → receiver $this->logger
   │    $this  → App\Service (enclosing class)
   │    logger → property type Monolog\Logger
   ├─ member lookup: Monolog\Logger::info

@@ -17,7 +17,7 @@ import (
 // runtime. Everything else a model forwards to its query builder (where(),
 // find(), first(), orderBy(), …) is looked up on the builder itself, through
 // the Model → Builder<static> call forward the Laravel framework registers
-// (framework/frameworklaravel.CallForwards). Return types use {MODEL} for the model.
+// (framework/laravel.CallForwards). Return types use {MODEL} for the model.
 var eloquentStaticForwards = []struct {
 	name       string
 	returnType string
