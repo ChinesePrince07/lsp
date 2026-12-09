@@ -56,6 +56,7 @@ type installedJSON struct {
 type installedPackage struct {
 	Name        string        `json:"name"`
 	InstallPath string        `json:"install-path"`
+	TargetDir   string        `json:"target-dir"`
 	Version     string        `json:"version"`
 	Autoload    autoloadBlock `json:"autoload"`
 }
@@ -152,6 +153,7 @@ func GetAutoloadPaths(rootPath string) []AutoloadEntry {
 		// install-path is relative to vendor/composer/
 		pkgDir := filepath.Join(composerDir, pkg.InstallPath)
 		pkgDir = filepath.Clean(pkgDir)
+		pkgDir, targetDir := autoloadBase(pkgDir, pkg.TargetDir)
 		if len(pkg.Autoload.PSR4) > 0 {
 			entries = append(entries, parsePSR4(pkg.Autoload.PSR4, pkgDir, true)...)
 		}
@@ -159,15 +161,53 @@ func GetAutoloadPaths(rootPath string) []AutoloadEntry {
 			entries = append(entries, parsePSR0(pkg.Autoload.PSR0, pkgDir)...)
 		}
 		if len(pkg.Autoload.Files) > 0 {
-			entries = append(entries, parseFiles(pkg.Autoload.Files, pkgDir, true)...)
+			entries = append(entries, parseFiles(withTargetDir(pkg.Autoload.Files, pkgDir, targetDir), pkgDir, true)...)
 		}
 		if len(pkg.Autoload.Classmap) > 0 {
-			entries = append(entries, parseClassmap(pkg.Autoload.Classmap, pkgDir)...)
+			entries = append(entries, parseClassmap(withTargetDir(pkg.Autoload.Classmap, pkgDir, targetDir), pkgDir)...)
 		}
 	}
 
 	entries = appendComposerRuntime(entries, composerDir)
 	return appendComposerAutoloadFiles(entries, rootPath)
+}
+
+// autoloadBase returns the directory a package's autoload paths are relative
+// to, and the legacy `target-dir` it was installed under. Composer installs a
+// package with a target-dir (Payum's, for one) into install-path, which ends
+// in that target-dir, but resolves its autoload paths from the directory
+// above it, as its own AutoloadGenerator does: `"Payum\\Core\\": ""` with
+// target-dir `Payum/Core` is vendor/payum/core, not
+// vendor/payum/core/Payum/Core. targetDir is empty when the install path
+// doesn't end in the package's target-dir.
+func autoloadBase(installPath, targetDir string) (base, trimmed string) {
+	trimmed = strings.Trim(filepath.FromSlash(strings.ReplaceAll(targetDir, "\\", "/")), string(filepath.Separator))
+	if trimmed == "" {
+		return installPath, ""
+	}
+	suffix := string(filepath.Separator) + trimmed
+	if !strings.HasSuffix(installPath, suffix) {
+		return installPath, ""
+	}
+	return strings.TrimSuffix(installPath, suffix), trimmed
+}
+
+// withTargetDir puts a package's target-dir in front of the `files` and
+// `classmap` paths that aren't found without it, as Composer does: those
+// paths are usually written relative to the package's own root, which is
+// the target-dir once installed.
+func withTargetDir(paths []string, base, targetDir string) []string {
+	if targetDir == "" {
+		return paths
+	}
+	out := make([]string, len(paths))
+	for i, p := range paths {
+		out[i] = p
+		if _, err := os.Stat(filepath.Join(base, p)); err != nil {
+			out[i] = filepath.Join(targetDir, p)
+		}
+	}
+	return out
 }
 
 func vendorComposerDir(rootPath string) string {
