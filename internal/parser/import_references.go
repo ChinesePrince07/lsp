@@ -40,6 +40,9 @@ type importCollector struct {
 	imported map[string]importKinds
 	used     map[string]importKinds
 	pending  int
+	// phpLexer reads the code in doc comments with php/lexer instead of
+	// this package's tokenizer.
+	phpLexer bool
 }
 
 func (r *ParseResult) ImportReferences() ImportReferences {
@@ -47,19 +50,7 @@ func (r *ParseResult) ImportReferences() ImportReferences {
 	for _, ns := range r.Namespaces {
 		uses = append(uses, ns.Uses...)
 	}
-	c := importCollector{
-		imported: make(map[string]importKinds, len(uses)),
-		used:     make(map[string]importKinds, len(uses)),
-	}
-	var buf [64]byte
-	for _, u := range uses {
-		kind := importKindOf(u.Kind)
-		key := appendImportKey(buf[:0], u.Alias, kind)
-		if c.imported[string(key)]&kind == 0 {
-			c.imported[string(key)] |= kind
-			c.pending++
-		}
-	}
+	c := newImportCollector(uses)
 	c.collect(r.Tokens, r.importSpans)
 	return ImportReferences{used: c.used}
 }

@@ -3,6 +3,8 @@ package parser
 import (
 	"strings"
 
+	"github.com/Tusk-PHP/lsp/internal/php/lexer"
+	"github.com/Tusk-PHP/lsp/internal/php/token"
 	"github.com/Tusk-PHP/lsp/internal/types"
 )
 
@@ -25,6 +27,10 @@ func (c *importCollector) markDocComment(comment string) {
 }
 
 func (c *importCollector) markDocCode(code string) {
+	if c.phpLexer {
+		c.collectLexed(code, lexer.LexCode(code, token.Latest), nil)
+		return
+	}
 	tokens, _ := tokenizeFrom(code, false)
 	c.collect(tokens, nil)
 }
