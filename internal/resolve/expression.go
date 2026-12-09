@@ -60,8 +60,8 @@ func (r *Resolver) typeOf(t *syntaxTree, e ast.Expr, expected *ResolvedType, ctx
 	case *ast.Unary:
 		if lit, ok := signedNumber(n); ok {
 			rt := literalType(t, lit)
-			if n.Op == token.Minus {
-				rt.Literal = t.src[n.Start:lit.End]
+			if n.Op == token.Minus && rt.Literal != "" && rt.Literal != "0" {
+				rt.Literal = "-" + rt.Literal
 			}
 			return rt
 		}
@@ -182,7 +182,10 @@ func literalType(t *syntaxTree, n *ast.Literal) ResolvedType {
 	text := t.text(n)
 	switch n.Kind {
 	case token.IntegerLiteral:
-		return ResolvedType{FQN: "int", Literal: text}
+		if value, isInt := parser.IntLiteralValue(text); isInt {
+			return ResolvedType{FQN: "int", Literal: value}
+		}
+		return ResolvedType{FQN: "float"}
 	case token.FloatLiteral:
 		return ResolvedType{FQN: "float", Literal: text}
 	}
