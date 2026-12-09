@@ -10,6 +10,7 @@ import (
 	"github.com/Tusk-PHP/lsp/internal/php/token"
 	"github.com/Tusk-PHP/lsp/internal/protocol"
 	"github.com/Tusk-PHP/lsp/internal/resolve"
+	sourcectx "github.com/Tusk-PHP/lsp/internal/source"
 	"github.com/Tusk-PHP/lsp/internal/symbols"
 )
 
@@ -17,6 +18,7 @@ type hinter struct {
 	index   *symbols.Index
 	r       *resolve.Resolver
 	file    *parser.FileNode
+	blocks  *sourcectx.Blocks
 	lines   []string
 	offsets ast.Lines
 	cfg     *config.InlayHintsConfig
@@ -67,6 +69,12 @@ func (h *hinter) visit(n ast.Node) bool {
 	return true
 }
 
+// at is the file as the namespace block around n sees it, so that names in
+// n resolve through that block's namespace and imports.
+func (h *hinter) at(n ast.Node) *parser.FileNode {
+	return h.blocks.At(n.Bounds().Start)
+}
+
 func (h *hinter) text(n ast.Node) string {
 	return n.Bounds().Text(h.file.Source)
 }
@@ -90,7 +98,7 @@ func (h *hinter) typeHint(at uint32, rt resolve.ResolvedType) {
 }
 
 func (h *hinter) variableTypeAfter(v *ast.Variable, line int) resolve.ResolvedType {
-	return h.r.ResolveVariableTypeTyped(h.text(v), h.lines, protocol.Position{Line: line + 1}, h.file)
+	return h.r.ResolveVariableTypeTyped(h.text(v), h.lines, protocol.Position{Line: line + 1}, h.at(v))
 }
 
 func (h *hinter) variableHint(v *ast.Variable, value ast.Expr) {
@@ -119,7 +127,7 @@ type returned struct {
 }
 
 func (h *hinter) valueType(e ast.Expr) returned {
-	return returned{value: e, rt: h.r.NodeType(h.file, e)}
+	return returned{value: e, rt: h.r.NodeType(h.at(e), e)}
 }
 
 func (h *hinter) firstReturnType(body *ast.Block) returned {
@@ -188,7 +196,7 @@ func (h *hinter) memberCallHints(receiver, name ast.Expr, args *ast.ArgList) {
 	if !ok {
 		return
 	}
-	rt := h.r.ReceiverNodeType(h.file, receiver)
+	rt := h.r.ReceiverNodeType(h.at(receiver), receiver)
 	if rt.IsEmpty() {
 		return
 	}

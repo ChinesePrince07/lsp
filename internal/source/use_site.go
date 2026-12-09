@@ -36,6 +36,24 @@ func (im *Imports) At(pos protocol.Position) (*parser.FileNode, UseSite) {
 	return view, im.sites.at(offsetOf(im.src, im.lines, pos))
 }
 
+// Blocks answers, for positions in one file, the file as the namespace block
+// there sees it: that block's namespace and the imports above the position.
+type Blocks struct {
+	lines ast.Lines
+	views blockViews
+}
+
+func BlocksOf(lines ast.Lines, file *parser.FileNode) *Blocks {
+	return &Blocks{lines: lines, views: blockViews{file: file}}
+}
+
+// At is the file as the block around offset sees it.
+func (b *Blocks) At(offset uint32) *parser.FileNode {
+	line, col := b.lines.Position(offset)
+	pos := protocol.Position{Line: line, Character: col}
+	return b.views.at(b.views.file.NamespaceAt(line, col), pos)
+}
+
 type blockViews struct {
 	file  *parser.FileNode
 	views map[blockImports]*parser.FileNode

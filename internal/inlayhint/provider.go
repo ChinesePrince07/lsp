@@ -41,12 +41,14 @@ func (p *Provider) GetInlayHints(uri, source string, cfg *config.InlayHintsConfi
 
 	tree, file := sourcectx.IndexedTree(p.index, uri, source)
 	r := p.engine.Resolver()
+	offsets := ast.NewLines(source)
 	h := &hinter{
 		index:   p.index,
 		r:       r,
 		file:    file,
+		blocks:  sourcectx.BlocksOf(offsets, file),
 		lines:   r.Lines(source),
-		offsets: ast.NewLines(source),
+		offsets: offsets,
 		cfg:     cfg,
 	}
 	ast.Walk(tree, h.visit)
