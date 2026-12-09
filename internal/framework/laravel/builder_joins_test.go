@@ -4,7 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Tusk-PHP/lsp/internal/parser"
+	"github.com/Tusk-PHP/lsp/internal/php/lexer"
+	"github.com/Tusk-PHP/lsp/internal/php/token"
 	"github.com/Tusk-PHP/lsp/internal/scope"
 )
 
@@ -24,7 +25,7 @@ func joinedAtMarker(t *testing.T, body string, withScope bool) bool {
 	if withScope {
 		doc = scope.Collect(source)
 	}
-	return BuilderMayBeJoined(parser.New().Parse(source).Tokens, doc, line, col)
+	return BuilderMayBeJoined(joinTokens(source), doc, line, col)
 }
 
 func TestBuilderMayBeJoined(t *testing.T) {
@@ -36,7 +37,7 @@ func TestBuilderMayBeJoined(t *testing.T) {
 		{"join earlier in the chain", `Post::query()->join('users', 'a', '=', 'b')/*call*/->where('email', 1);`, true},
 		{"join later in the chain", `Post::query()/*call*/->where('email', 1)->leftJoin('users', 'a', '=', 'b');`, true},
 		{"chain over lines", "Post::query()\n    ->crossJoin('users')\n    /*call*/->where('email', 1);", true},
-		{"nullsafe chain", `$items?->JOINSUB($sub, 'u', 'u.id')?/*call*/->where('email', 1);`, true},
+		{"nullsafe chain", `$items?->JOINSUB($sub, 'u', 'u.id')/*call*/?->where('email', 1);`, true},
 		{"qualified class", `\App\Models\Post::query()->rightJoin('users', 'a', '=', 'b')/*call*/->where('email', 1);`, true},
 		{"new in parentheses", `(new Post())->newQuery()->joinLateral($sub, 'u')/*call*/->where('email', 1);`, true},
 		{"function call head", `query()->join('users', 'a', '=', 'b')/*call*/->where('email', 1);`, true},
@@ -113,7 +114,7 @@ func TestBuilderMayBeJoinedOnAReceiverItCannotFollow(t *testing.T) {
 		{"class held in a variable", `$model::query()/*call*/->where('email', 1);`, false},
 		{"method chain on $this", `$this->posts()/*call*/->where('email', 1);`, false},
 		{"local variable", "$q = Post::query();\n$q/*call*/->where('email', 1);", false},
-		{"nullsafe chain on a variable", "$q = Post::query();\n$q?->where('title', 1)?/*call*/->where('email', 1);", false},
+		{"nullsafe chain on a variable", "$q = Post::query();\n$q?->where('title', 1)/*call*/?->where('email', 1);", false},
 	}
 	for _, c := range cases {
 		if got := joinedAtMarker(t, c.body, true); got != c.want {
@@ -132,20 +133,21 @@ func TestBuilderMayBeJoinedWithoutScopesReadsOnlyTheChain(t *testing.T) {
 	}
 }
 
+func joinTokens(source string) JoinTokens {
+	return NewJoinTokens(source, lexer.Lex(source, token.Latest))
+}
+
 func TestBuilderMayBeJoinedOutsideTheTokens(t *testing.T) {
-	tokens := parser.New().Parse("<?php\n$q->where('email', 1);\n").Tokens
-	if BuilderMayBeJoined(tokens, nil, 99, 0) {
+	if BuilderMayBeJoined(joinTokens("<?php\n$q->where('email', 1);\n"), nil, 99, 0) {
 		t.Error("a position after the last token is no call")
 	}
 }
 
 func TestBuilderMayBeJoinedOnTokensCutShort(t *testing.T) {
-	arrow := parser.Token{Kind: parser.TokenArrow, Value: "->", Column: 2}
-	variable := parser.Token{Kind: parser.TokenVariable, Value: "$q"}
-	if !BuilderMayBeJoined([]parser.Token{{Kind: parser.TokenArrow, Value: "->"}}, nil, 0, 0) {
+	if !BuilderMayBeJoined(joinTokens("<?php ->"), nil, 0, 6) {
 		t.Error("an operator with nothing before it has a receiver that can't be followed")
 	}
-	if BuilderMayBeJoined([]parser.Token{variable, arrow}, nil, 0, 2) {
+	if BuilderMayBeJoined(joinTokens("<?php $q->"), nil, 0, 8) {
 		t.Error("a chain that ends at an operator is no joined builder")
 	}
 }

@@ -199,8 +199,6 @@ func (f *fileSyntax) memberOperator(owner, name ast.Node) uint32 {
 			i = end - uint32(len(after))
 		case rest[0] == ')':
 			i++
-		case rest[0] == '?':
-			return i + 1
 		default:
 			return i
 		}

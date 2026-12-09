@@ -68,13 +68,15 @@ func (r *InvalidBuilderArgRule) Check(file *parser.FileNode, source string, _ *s
 type builderJoins struct {
 	source string
 	shared *Shared
-	tokens []parser.Token
+	read   bool
+	tokens frameworklaravel.JoinTokens
 	doc    *scope.Document
 }
 
 func (j *builderJoins) mayBeJoined(line, col int) bool {
-	if j.tokens == nil {
-		j.tokens = j.shared.parse(j.source).Tokens
+	if !j.read {
+		j.read = true
+		j.tokens = frameworklaravel.NewJoinTokens(j.source, j.shared.lex(j.source))
 		j.doc = scope.Collect(j.source)
 	}
 	return frameworklaravel.BuilderMayBeJoined(j.tokens, j.doc, line, col)

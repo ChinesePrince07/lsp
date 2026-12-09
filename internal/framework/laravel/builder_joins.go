@@ -4,7 +4,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/Tusk-PHP/lsp/internal/parser"
+	"github.com/Tusk-PHP/lsp/internal/php/ast"
+	"github.com/Tusk-PHP/lsp/internal/php/lexer"
+	"github.com/Tusk-PHP/lsp/internal/php/token"
 	"github.com/Tusk-PHP/lsp/internal/scope"
 	"github.com/Tusk-PHP/lsp/internal/textpos"
 )
@@ -17,17 +19,48 @@ var joinMethods = map[string]bool{
 	"straightjoin": true, "straightjoinwhere": true, "straightjoinsub": true,
 }
 
-func BuilderMayBeJoined(tokens []parser.Token, doc *scope.Document, line, col int) bool {
+// JoinTokens are a file's tokens as BuilderMayBeJoined reads them.
+type JoinTokens struct {
+	toks []phpToken
+}
+
+// NewJoinTokens reads the tokens lexer.Lex made of src, so a file lexed
+// once for other readers isn't lexed again: the code alone, a string as one
+// token and `?>` as the `;` it stands for, each with its position.
+func NewJoinTokens(src string, lexed []lexer.Token) JoinTokens {
+	all := lexer.WholeLiterals(lexer.Significant(lexed))
+	lines := ast.NewLines(src)
+	toks := make([]phpToken, 0, len(all))
+	for _, t := range all {
+		kind := t.Kind
+		switch kind {
+		case token.InlineHTML:
+			continue
+		case token.CloseTag:
+			kind = token.Semicolon
+		}
+		line, col := lines.Position(t.Start)
+		toks = append(toks, phpToken{Kind: kind, Value: t.Text(src), Line: line, Column: col, Offset: int(t.Start)})
+	}
+	return JoinTokens{toks}
+}
+
+// BuilderMayBeJoined reports whether the query builder a call is made on, at
+// the member operator (`->`, `?->` or `::`) at line and col, may have joined
+// other tables: a join in its own chain or, through doc's scopes, on the
+// variable it is called on before the call. A receiver it can't follow may
+// be joined.
+func BuilderMayBeJoined(code JoinTokens, doc *scope.Document, line, col int) bool {
+	tokens := code.toks
 	op := tokenAt(tokens, textpos.Position{Line: line, Character: col})
 	if op < 0 || !isMemberOperator(tokens[op].Kind) {
 		return false
 	}
-	receiverEnd := nullsafeStart(tokens, op)
-	head := chainHead(tokens, receiverEnd)
-	if chainJoins(tokens, head) || !callChainFrom(tokens, head, receiverEnd) {
+	head := chainHead(tokens, op)
+	if chainJoins(tokens, head) || !callChainFrom(tokens, head, op) {
 		return true
 	}
-	if tokens[head].Kind != parser.TokenVariable || doc == nil {
+	if tokens[head].Kind != token.Variable || doc == nil {
 		return false
 	}
 	at := tokenPosition(tokens[head])
@@ -43,7 +76,7 @@ type valueSpan struct {
 	from, to textpos.Position
 }
 
-func valueJoined(tokens []parser.Token, doc *scope.Document, start valueSpan) bool {
+func valueJoined(tokens []phpToken, doc *scope.Document, start valueSpan) bool {
 	pending := []valueSpan{start}
 	seen := map[valueSpan]bool{}
 	for len(pending) > 0 {
@@ -70,8 +103,11 @@ func valueJoined(tokens []parser.Token, doc *scope.Document, start valueSpan) bo
 	return false
 }
 
-func aliasSpan(tokens []parser.Token, doc *scope.Document, variable int, until textpos.Position) (valueSpan, bool) {
-	if lhs, rhs, ok := variableAssignment(tokens, parser.NextSignificant(tokens, variable+1)); ok && lhs == variable {
+func aliasSpan(tokens []phpToken, doc *scope.Document, variable int, until textpos.Position) (valueSpan, bool) {
+	if variable < 0 {
+		return valueSpan{}, false
+	}
+	if lhs, rhs, ok := variableAssignment(tokens, variable+1); ok && lhs == variable {
 		read := tokenPosition(tokens[rhs])
 		source := doc.BindingAt(read)
 		return valueSpan{source, lastValueWritten(source, read), until}, source != nil
@@ -84,27 +120,44 @@ func aliasSpan(tokens []parser.Token, doc *scope.Document, variable int, until t
 	return valueSpan{}, false
 }
 
-func assignmentBefore(tokens []parser.Token, variable int) int {
-	eq := parser.PrevSignificant(tokens, variable-1)
-	if eq >= 0 && tokens[eq].Kind == parser.TokenAmpersand {
-		return parser.PrevSignificant(tokens, eq-1)
+func assignmentBefore(tokens []phpToken, variable int) int {
+	eq := variable - 1
+	if isAmpersand(kindAt(tokens, eq)) {
+		return eq - 1
 	}
 	return eq
 }
 
-func variableAssignment(tokens []parser.Token, eq int) (lhs, rhs int, ok bool) {
-	if eq < 0 || tokens[eq].Kind != parser.TokenEquals {
+// variableAssignment reads `$lhs = $rhs;` or `$lhs = &$rhs;` around the `=`
+// at eq.
+func variableAssignment(tokens []phpToken, eq int) (lhs, rhs int, ok bool) {
+	if kindAt(tokens, eq) != token.Equals {
 		return -1, -1, false
 	}
-	lhs, rhs = parser.PrevSignificant(tokens, eq-1), parser.NextSignificant(tokens, eq+1)
-	if rhs >= 0 && tokens[rhs].Kind == parser.TokenAmpersand {
-		rhs = parser.NextSignificant(tokens, rhs+1)
+	lhs, rhs = eq-1, eq+1
+	if isAmpersand(kindAt(tokens, rhs)) {
+		rhs++
 	}
-	if lhs < 0 || rhs < 0 || tokens[lhs].Kind != parser.TokenVariable || tokens[rhs].Kind != parser.TokenVariable {
+	if kindAt(tokens, lhs) != token.Variable || kindAt(tokens, rhs) != token.Variable {
 		return -1, -1, false
 	}
-	end := parser.NextSignificant(tokens, rhs+1)
-	return lhs, rhs, end >= 0 && tokens[end].Kind == parser.TokenSemicolon
+	return lhs, rhs, kindAt(tokens, rhs+1) == token.Semicolon
+}
+
+// kindAt returns the kind of tokens[i], token.Invalid past either end.
+func kindAt(tokens []phpToken, i int) token.Kind {
+	if i < 0 || i >= len(tokens) {
+		return token.Invalid
+	}
+	return tokens[i].Kind
+}
+
+func isAmpersand(kind token.Kind) bool {
+	switch kind {
+	case token.Ampersand, token.AmpersandFollowedByVarOrVararg, token.AmpersandNotFollowedByVarOrVararg:
+		return true
+	}
+	return false
 }
 
 func overwritten(binding *scope.Binding, from, pos textpos.Position) bool {
@@ -117,11 +170,11 @@ func overwritten(binding *scope.Binding, from, pos textpos.Position) bool {
 	return false
 }
 
-func tokenPosition(t parser.Token) textpos.Position {
+func tokenPosition(t phpToken) textpos.Position {
 	return textpos.Position{Line: t.Line, Character: t.Column}
 }
 
-func callChainFrom(tokens []parser.Token, head, end int) bool {
+func callChainFrom(tokens []phpToken, head, end int) bool {
 	i, ok := chainStart(tokens, head, end)
 	for ok && i >= 0 && i < end {
 		i, ok = callLink(tokens, i)
@@ -129,37 +182,29 @@ func callChainFrom(tokens []parser.Token, head, end int) bool {
 	return ok && i == end
 }
 
-func chainStart(tokens []parser.Token, head, end int) (int, bool) {
+func chainStart(tokens []phpToken, head, end int) (int, bool) {
 	switch tokens[head].Kind {
-	case parser.TokenVariable:
-		return parser.NextSignificant(tokens, head+1), true
-	case parser.TokenDoubleColon:
-		prev := parser.PrevSignificant(tokens, head-1)
-		return head, prev >= 0 && tokens[prev].Kind == parser.TokenStatic
-	case parser.TokenIdentifier, parser.TokenBackslash:
-		i := head
-		for i < end && (tokens[i].Kind == parser.TokenIdentifier || tokens[i].Kind == parser.TokenBackslash) {
-			i = parser.NextSignificant(tokens, i+1)
-		}
-		return i, i == end || tokens[i].Kind == parser.TokenDoubleColon
+	case token.Variable:
+		return head + 1, true
+	case token.DoubleColon:
+		return head, kindAt(tokens, head-1) == token.Static
+	case token.Identifier, token.NameQualified, token.NameFullyQualified, token.NameRelative:
+		i := head + 1
+		return i, i == end || kindAt(tokens, i) == token.DoubleColon
 	}
 	return head, false
 }
 
-func callLink(tokens []parser.Token, i int) (int, bool) {
-	op := i
-	if tokens[op].Kind == parser.TokenQuestion {
-		op = parser.NextSignificant(tokens, op+1)
+func callLink(tokens []phpToken, op int) (int, bool) {
+	if op >= len(tokens) || !isMemberOperator(tokens[op].Kind) {
+		return op, false
 	}
-	if op < 0 || !isMemberOperator(tokens[op].Kind) {
-		return i, false
+	name := op + 1
+	if name >= len(tokens) || !tokens[name].Kind.IsSemiReserved() || !opensCall(tokens, name) {
+		return op, false
 	}
-	name := parser.NextSignificant(tokens, op+1)
-	if name < 0 || tokens[name].Kind != parser.TokenIdentifier || !opensCall(tokens, name) {
-		return i, false
-	}
-	closing := parser.MatchingClose(tokens, parser.NextSignificant(tokens, name+1))
-	return parser.NextSignificant(tokens, closing+1), closing >= 0
+	closing := matchingClose(tokens, name+1)
+	return closing + 1, closing >= 0
 }
 
 func lastValueWritten(binding *scope.Binding, at textpos.Position) textpos.Position {
@@ -171,12 +216,11 @@ func lastValueWritten(binding *scope.Binding, at textpos.Position) textpos.Posit
 	return textpos.Position{}
 }
 
-func assignedJoined(tokens []parser.Token, variable int) bool {
-	eq := parser.NextSignificant(tokens, variable+1)
-	return eq >= 0 && tokens[eq].Kind == parser.TokenEquals && chainJoins(tokens, parser.NextSignificant(tokens, eq+1))
+func assignedJoined(tokens []phpToken, variable int) bool {
+	return kindAt(tokens, variable+1) == token.Equals && chainJoins(tokens, variable+2)
 }
 
-func tokenAt(tokens []parser.Token, pos textpos.Position) int {
+func tokenAt(tokens []phpToken, pos textpos.Position) int {
 	i := sort.Search(len(tokens), func(i int) bool {
 		t := tokens[i]
 		return t.Line > pos.Line || t.Line == pos.Line && t.Column >= pos.Character
@@ -191,89 +235,85 @@ func before(a, b textpos.Position) bool {
 	return a.Line < b.Line || a.Line == b.Line && a.Character < b.Character
 }
 
-func isMemberOperator(kind parser.TokenKind) bool {
-	return kind == parser.TokenArrow || kind == parser.TokenDoubleColon
+func isMemberOperator(kind token.Kind) bool {
+	return isArrow(kind) || kind == token.DoubleColon
 }
 
-func chainHead(tokens []parser.Token, op int) int {
+func chainHead(tokens []phpToken, op int) int {
 	head := op
 	for {
-		start := operandStart(tokens, parser.PrevSignificant(tokens, head-1))
+		start := operandStart(tokens, head-1)
 		if start < 0 {
 			return head
 		}
-		prev := parser.PrevSignificant(tokens, start-1)
-		switch {
-		case prev >= 0 && isMemberOperator(tokens[prev].Kind):
-			head = nullsafeStart(tokens, prev)
-		default:
-			return start
+		if prev := start - 1; prev >= 0 && isMemberOperator(tokens[prev].Kind) {
+			head = prev
+			continue
 		}
+		return start
 	}
 }
 
-func operandStart(tokens []parser.Token, end int) int {
+func operandStart(tokens []phpToken, end int) int {
 	if end < 0 {
 		return -1
 	}
 	switch tokens[end].Kind {
-	case parser.TokenCloseParen, parser.TokenCloseBracket:
-		open := parser.MatchingOpen(tokens, end)
+	case token.RightParen, token.RightBracket:
+		open := matchingOpen(tokens, end)
 		if open < 0 {
 			return -1
 		}
-		if callee := parser.PrevSignificant(tokens, open-1); callee >= 0 && isCallee(tokens[callee].Kind) {
-			return qualifiedStart(tokens, callee)
+		if callee := open - 1; callee >= 0 && isCallee(tokens[callee].Kind) {
+			return callee
 		}
 		return open
-	case parser.TokenIdentifier, parser.TokenVariable:
-		return qualifiedStart(tokens, end)
+	case token.Identifier, token.NameQualified, token.NameFullyQualified, token.NameRelative, token.Variable:
+		return end
 	}
 	return -1
 }
 
-func qualifiedStart(tokens []parser.Token, i int) int {
-	for {
-		sep := parser.PrevSignificant(tokens, i-1)
-		if sep < 0 || tokens[sep].Kind != parser.TokenBackslash {
-			return i
+// matchingOpen returns the index of the `(` or `[` the `)` or `]` at close
+// closes, or -1.
+func matchingOpen(tokens []phpToken, close int) int {
+	closer := tokens[close].Kind
+	depth := 0
+	for i := close; i >= 0; i-- {
+		switch kind := tokens[i].Kind; {
+		case kind == closer:
+			depth++
+		case closers[kind] == closer || kind == token.Attribute && closer == token.RightBracket:
+			depth--
+			if depth == 0 {
+				return i
+			}
 		}
-		name := parser.PrevSignificant(tokens, sep-1)
-		if name < 0 || tokens[name].Kind != parser.TokenIdentifier {
-			return sep
-		}
-		i = name
 	}
+	return -1
 }
 
-func nullsafeStart(tokens []parser.Token, op int) int {
-	if q := parser.PrevSignificant(tokens, op-1); q >= 0 && tokens[op].Kind == parser.TokenArrow && tokens[q].Kind == parser.TokenQuestion {
-		return q
-	}
-	return op
+func isCallee(kind token.Kind) bool {
+	return isName(kind) || kind == token.NameRelative || kind == token.Variable
 }
 
-func isCallee(kind parser.TokenKind) bool {
-	return kind == parser.TokenIdentifier || kind == parser.TokenVariable
-}
-
-func chainJoins(tokens []parser.Token, head int) bool {
+func chainJoins(tokens []phpToken, head int) bool {
 	wantOperand, afterOperator := true, false
-	for i := head; i >= 0 && i < len(tokens); i = parser.NextSignificant(tokens, i+1) {
+	for i := head; i >= 0 && i < len(tokens); i++ {
 		t := tokens[i]
-		switch t.Kind {
-		case parser.TokenIdentifier, parser.TokenVariable:
+		switch {
+		case isCallee(t.Kind):
 			if !wantOperand {
 				return false
 			}
-			if afterOperator && t.Kind == parser.TokenIdentifier && joinMethods[strings.ToLower(t.Value)] && opensCall(tokens, i) {
+			if afterOperator && t.Kind == token.Identifier && joinMethods[strings.ToLower(t.Value)] && opensCall(tokens, i) {
 				return true
 			}
 			wantOperand, afterOperator = false, false
-		case parser.TokenBackslash:
+		case t.Kind == token.NamespaceSeparator:
 			wantOperand = true
-		case parser.TokenOpenParen, parser.TokenOpenBracket:
-			closing := parser.MatchingClose(tokens, i)
+		case t.Kind == token.LeftParen || t.Kind == token.LeftBracket:
+			closing := matchingClose(tokens, i)
 			if closing < 0 {
 				return false
 			}
@@ -281,15 +321,11 @@ func chainJoins(tokens []parser.Token, head int) bool {
 				return true
 			}
 			i, wantOperand, afterOperator = closing, false, false
-		case parser.TokenArrow, parser.TokenDoubleColon:
+		case isMemberOperator(t.Kind):
 			if wantOperand {
 				return false
 			}
 			wantOperand, afterOperator = true, true
-		case parser.TokenQuestion:
-			if wantOperand || !opens(tokens, i, parser.TokenArrow) {
-				return false
-			}
 		default:
 			return false
 		}
@@ -297,23 +333,18 @@ func chainJoins(tokens []parser.Token, head int) bool {
 	return false
 }
 
-func groupJoins(tokens []parser.Token, open, closing int) bool {
+func groupJoins(tokens []phpToken, open, closing int) bool {
 	for i := open + 1; i < closing; i++ {
-		if tokens[i].Kind != parser.TokenIdentifier || !joinMethods[strings.ToLower(tokens[i].Value)] || !opensCall(tokens, i) {
+		if tokens[i].Kind != token.Identifier || !joinMethods[strings.ToLower(tokens[i].Value)] || !opensCall(tokens, i) {
 			continue
 		}
-		if op := parser.PrevSignificant(tokens, i-1); isMemberOperator(tokens[op].Kind) {
+		if isMemberOperator(tokens[i-1].Kind) {
 			return true
 		}
 	}
 	return false
 }
 
-func opensCall(tokens []parser.Token, name int) bool {
-	return opens(tokens, name, parser.TokenOpenParen)
-}
-
-func opens(tokens []parser.Token, i int, kind parser.TokenKind) bool {
-	next := parser.NextSignificant(tokens, i+1)
-	return next >= 0 && tokens[next].Kind == kind
+func opensCall(tokens []phpToken, name int) bool {
+	return kindAt(tokens, name+1) == token.LeftParen
 }

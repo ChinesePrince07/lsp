@@ -455,6 +455,23 @@ Category::query()?->/* c */where('missing', 1);
 	}
 }
 
+func TestInvalidBuilderArgSeesAJoinBeforeANullsafeCall(t *testing.T) {
+	checker := setupBuilderArgRule()
+	source := `<?php
+use App\Models\Category;
+Category::query()->join('users', 'a', '=', 'b')?->where('missing', 1);
+Category::query()->where('name', 1)?->where('missing', 2);
+`
+	var got []string
+	for _, f := range checker.Check(parser.ParseFile(source, token.Latest), source, nil) {
+		got = append(got, fmt.Sprintf("%d %s", f.StartLine, f.Message))
+	}
+	want := []string{"3 Unknown column 'missing' on model 'Category'"}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("got\n%s", strings.Join(got, "\n"))
+	}
+}
+
 func TestInvalidBuilderArgLooksNamedArgumentsUpByParameter(t *testing.T) {
 	checker := setupBuilderArgRule()
 	source := `<?php
