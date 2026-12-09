@@ -100,7 +100,11 @@ namespace App;
 class Repo { public function find(int $id): ?object { return null; } }
 class Registry { public function get(string $name): Repo { return new Repo; } }
 class Factory { public function make(string $name): string { return ''; } }
-function run(Registry $registry, Factory $factory, \Psr\Container\ContainerInterface $psr, $untyped) {
+class Box implements \Psr\Container\ContainerInterface { public function get(string $id) { return null; } }
+function run(Registry $registry, Factory $factory, \Psr\Container\ContainerInterface $psr, $untyped, Box $box, object $obj, Missing $missing) {
+    $box->get('log');
+    $obj->get('log');
+    $missing->get('log');
     $registry->get('request');
     $factory->make('auth');
     $psr->get('log');
@@ -126,6 +130,9 @@ function run(Registry $registry, Factory $factory, \Psr\Container\ContainerInter
 		"$factory->make('auth')":    "string",
 		"$psr->get('log')":          `Illuminate\Log\LogManager`,
 		"$untyped->get('log')":      `Illuminate\Log\LogManager`,
+		"$box->get('log')":          `Illuminate\Log\LogManager`,
+		"$obj->get('log')":          `Illuminate\Log\LogManager`,
+		"$missing->get('log')":      `Illuminate\Log\LogManager`,
 	} {
 		if got[call] != want {
 			t.Errorf("%s = %q, want %q", call, got[call], want)
