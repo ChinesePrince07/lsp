@@ -52,11 +52,15 @@ func mayName(src string, tokens []lexer.Token, i int, target *symbols.Symbol) bo
 	return isName(tokens, i) && spelledLike(src, tokens[i], target) && !namedArgumentLabel(tokens, i) && syntaxAllows(tokens, i, target.Kind)
 }
 
-// isName reports whether tokens[i] is a name (see lexer.IsName).
+// isName reports whether tokens[i] is a name (see lexer.IsName) of a
+// symbol. The name a namespace declaration declares names none.
 func isName(tokens []lexer.Token, i int) bool {
 	prev := token.Invalid
 	if p := prevCode(tokens, i); p >= 0 {
 		prev = tokens[p].Kind
+	}
+	if prev == token.Namespace {
+		return false
 	}
 	return lexer.IsName(tokens[i].Kind, prev)
 }
