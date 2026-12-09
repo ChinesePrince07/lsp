@@ -101,21 +101,26 @@ jobs:
       - name: Build
         run: go build ./...
 
-      # The lexer and parser reference tests compare against each PHP listed
-      # in TUSK_PHP_TOKENIZERS: the runner's 8.4, and 7.4, 8.0, 8.5 and 8.6
-      # from their images.
+      # The lexer and parser tests that compare with PHP skip under -race and
+      # run in the next step.
+      - name: Test
+        run: go test -v -race -timeout 600s -coverprofile=coverage.out -covermode=atomic ./...
+
       - name: Pull the reference PHP images
         run: for v in 7.4 8.0 8.5 8.6; do docker pull --quiet php:$v-cli; done
 
-      - name: Test
+      # The lexer and parser compared with each PHP in TUSK_PHP_TOKENIZERS
+      # (the runner's 8.4, and 7.4, 8.0, 8.5 and 8.6 from their images) and
+      # with nikic/php-parser in every version mode.
+      - name: Compare with PHP
         env:
           TUSK_PHP_TOKENIZERS: >-
             php;docker run --rm -i -v /tmp:/tmp:ro php:7.4-cli php;docker run --rm -i -v /tmp:/tmp:ro php:8.0-cli php;docker run --rm -i -v /tmp:/tmp:ro php:8.5-cli php;docker run --rm -i -v /tmp:/tmp:ro php:8.6-cli php
-        run: go test -v -race -timeout 600s -coverprofile=coverage.out -covermode=atomic ./...
+        run: go test -v -timeout 600s -coverprofile=coverage-php.out -covermode=atomic ./internal/php/...
 
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
         with:
-          files: coverage.out
+          files: coverage.out,coverage-php.out
           token: ${{ secrets.CODECOV_TOKEN }}
           fail_ci_if_error: false
