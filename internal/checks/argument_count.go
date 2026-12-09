@@ -55,7 +55,7 @@ func checkArgumentCounts(file *parser.FileNode, source string, index *symbols.In
 			return
 		}
 		if !gatedDone {
-			gatedSpans, gatedDone = versionGatedSpans(shared.parse(source).Tokens), true
+			gatedSpans, gatedDone = versionGatedSpans(syntax), true
 		}
 		if inSpans(gatedSpans, at) {
 			return
