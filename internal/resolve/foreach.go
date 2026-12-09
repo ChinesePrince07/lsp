@@ -44,11 +44,11 @@ func (r *Resolver) resolveForeachValueType(varPrefix string, lines []string, pos
 		if f.Start > off {
 			continue
 		}
-		line, _ := t.lines.Position(f.Start)
+		line, col := t.lines.Position(f.Start)
 		if line < vs.firstLine || line < pos.Line-200 {
 			break
 		}
-		if !vs.inOwnScope(textpos.Position{Line: line}) {
+		if !vs.inOwnScope(textpos.Position{Line: line, Character: col}) {
 			continue
 		}
 		isKey := f.Key != nil && t.isVariable(f.Key, varPrefix)

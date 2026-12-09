@@ -103,6 +103,15 @@ func (r *Resolver) typeOf(t *syntaxTree, e ast.Expr, expected *ResolvedType, ctx
 			return r.InvokeType(r.typeOf(t, n.Right, nil, ctx))
 		}
 		return r.operatorType(t, n, ctx)
+	case *ast.Assign:
+		switch n.Op {
+		case token.Equals:
+			return r.typeOf(t, n.Value, expected, ctx)
+		case token.CoalesceEqual:
+			return r.eitherType(t, n.Target, n.Value, ctx)
+		case token.ConcatEqual:
+			return ResolvedType{FQN: "string"}
+		}
 	case *ast.Ternary:
 		return r.ternaryType(t, n, ctx)
 	case *ast.Match:

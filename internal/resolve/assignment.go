@@ -6,6 +6,7 @@ import (
 
 	"github.com/Tusk-PHP/lsp/internal/parser"
 	"github.com/Tusk-PHP/lsp/internal/php/ast"
+	"github.com/Tusk-PHP/lsp/internal/php/token"
 	"github.com/Tusk-PHP/lsp/internal/scope"
 	"github.com/Tusk-PHP/lsp/internal/textpos"
 )
@@ -58,7 +59,7 @@ func (r *Resolver) assignedType(varName string, t *syntaxTree, a assignment, lin
 		if gen := r.enclosingReturnType(lines, pos, file); gen.FQN == "Generator" && len(gen.Params) >= 3 {
 			return gen.Params[2], true
 		}
-	case *ast.Binary, *ast.Unary, *ast.Postfix, *ast.InstanceOf, *ast.Ternary, *ast.Match:
+	case *ast.Binary, *ast.Unary, *ast.Postfix, *ast.InstanceOf, *ast.Ternary, *ast.Match, *ast.Assign:
 		rt := r.typeOf(t, n, nil, ctx)
 		return rt, !rt.IsEmpty()
 	case *ast.ClassConstFetch:
@@ -194,7 +195,12 @@ func (r *Resolver) assignedPlainType(t *syntaxTree, v assignedValue) (string, bo
 	if typ := parser.LiteralValueType(v.expr, t.src); typ != "" {
 		return typ, true
 	}
-	switch v.expr.(type) {
+	switch n := v.expr.(type) {
+	case *ast.Assign:
+		if n.Op == token.ConcatEqual {
+			return "string", true
+		}
+		return "", true
 	case *ast.Binary, *ast.Unary, *ast.Postfix, *ast.InstanceOf, *ast.Ternary, *ast.Match:
 		return "", true
 	}

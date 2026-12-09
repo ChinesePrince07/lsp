@@ -88,7 +88,7 @@ class Holder {
 		{"$event", "chained assignment", `App\Query`},
 		{"$kept", "outer variable of a chained assignment", `App\Query`},
 		{"$n1", "outer variable of a chained new", `App\User`},
-		{"$appended", "outer variable of a compound assignment", ``},
+		{"$appended", "outer variable of a compound assignment", `string`},
 		{"$elvis", "elvis", `App\Query|App\User`},
 		{"$coalesced", "coalesce", `App\Query|App\User`},
 		{"$fromNull", "coalesce from null", `App\Query`},
