@@ -181,10 +181,15 @@ func readRouteFiles(files map[string]*routeFile, rootPath string, expected int) 
 			s.read(path, routeGroup{})
 		}
 	}
-	for _, path := range paths {
-		if len(s.used[path]) == 0 {
-			s.read(path, routeGroup{})
+	// Files nothing read reached: start from one that no other unreached
+	// file includes, so what it includes is read under its group, and fall
+	// back to path order only for a cycle.
+	for {
+		start := s.nextUnreached(paths)
+		if start == "" {
+			break
 		}
+		s.read(start, routeGroup{})
 	}
 	for path, f := range files {
 		for g := range f.reads {
@@ -194,6 +199,31 @@ func readRouteFiles(files map[string]*routeFile, rootPath string, expected int) 
 		}
 	}
 	return s.routes
+}
+
+func (s *routeSession) nextUnreached(paths []string) string {
+	var unreached []string
+	includedByUnreached := make(map[string]bool)
+	for _, path := range paths {
+		if len(s.used[path]) > 0 {
+			continue
+		}
+		unreached = append(unreached, path)
+		for _, target := range s.files[path].includes {
+			if target != path {
+				includedByUnreached[target] = true
+			}
+		}
+	}
+	for _, path := range unreached {
+		if !includedByUnreached[path] {
+			return path
+		}
+	}
+	if len(unreached) > 0 {
+		return unreached[0]
+	}
+	return ""
 }
 
 func (s *routeSession) read(path string, g routeGroup) {
