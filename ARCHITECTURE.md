@@ -1,6 +1,6 @@
 # Architecture
 
-Tusk PHP is a PHP language server written in Go, with deep Laravel and Symfony awareness. It has its own fault-tolerant tokenizer and lightweight AST, so no PHP runtime is needed to analyse code. PHP 7.4 is the baseline for builtin symbols; newer versions (up to 8.6, the default when a project doesn't say) and extensions are layered on from the project's `composer.json`.
+Tusk PHP is a PHP language server written in Go, with deep Laravel and Symfony awareness. It has its own fault-tolerant lexer and parser for PHP's grammar, so no PHP runtime is needed to analyse code. PHP 7.4 is the baseline for builtin symbols; newer versions (up to 8.6, the default when a project doesn't say) and extensions are layered on from the project's `composer.json`.
 
 This document is the map: what each part does and how a request flows through it. The rules for changing the code (package layers, performance and correctness rules, the target structure) are in [AGENTS.md](AGENTS.md). User-facing behaviour is documented in [docs/](docs/).
 
@@ -33,7 +33,7 @@ internal/
 ├── protocol/                 1. LSP wire types, no logic
 │
 ├── document/                 2. Open documents' text and version, edits, and columns in the client's position encoding
-├── parser/                      Tokenizer and lightweight AST (fault-tolerant)
+├── parser/                      Declarations from the syntax tree (FileNode), PHPDoc, folding, import references
 ├── types/                       Type model primitives (named, union, intersection, generic, …)
 ├── phparray/                    PHP array literal helpers
 ├── stubs/                       Embedded builtin stubs, per PHP version and extension

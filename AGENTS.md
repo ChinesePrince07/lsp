@@ -79,8 +79,7 @@ above it in this list**, never from a later one:
    inline HTML; see issue #140; the lexer leaves out the empty
    `T_ENCAPSED_AND_WHITESPACE` PHP emits for a space in an unquoted string offset
    like `"$a[ b]"`), `parser` (`ParseFile` builds the declarations the index
-   reads from `php/parser`; the older tokenizer and lightweight AST other
-   features still use),
+   reads from `php/parser`; PHPDoc, folding ranges and import references),
    `types`, `phparray`, `stubs` (embedded builtin stubs by PHP version and
    extension), `phpdetect`.
 3. **Index and resolution:** `symbols` (the central index), `scope` (variables,
@@ -297,6 +296,6 @@ a release.
 - **Editors**: VS Code, Zed and Neovim are first-class. Zed users can't configure
   the server, so every default must be sensible.
 - **Non-goals**: no native formatter (Laravel Pint stays the formatting path), and
-  no big-bang parser rewrite. The current parser can't grow a statement and
-  expression tree, so issue #140 replaces it one step at a time (lexer, parser,
-  then moving callers over); the old parser stays until its last caller has moved.
+  no big-bang parser rewrite. Issue #140 replaced the old parser, which couldn't
+  grow a statement and expression tree, one step at a time (lexer, parser, then
+  moving callers over) and deleted it once its last caller had moved.
