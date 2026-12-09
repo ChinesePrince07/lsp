@@ -226,6 +226,31 @@ function getUser(): User {
 		assertNoFindings(t, findings)
 	})
 
+	t.Run("class imports named only by a call, a constant or a declaration flagged", func(t *testing.T) {
+		source := "<?php\nuse App\\Support\\Str;\nuse App\\Models\\Status;\nuse App\\Models\\Draft;\nStr('x');\necho Status;\nenum E { case Draft; }\n"
+		file := parser.ParseFile(source, token.Latest)
+		findings := checker.Check(file, source, nil)
+		if len(findings) != 3 {
+			t.Fatalf("expected Str, Status and Draft flagged, got %+v", findings)
+		}
+	})
+
+	t.Run("import used after a parse error not flagged", func(t *testing.T) {
+		source := "<?php\nuse App\\Models\\Post;\nfunction f() { ) new Post(); }\n"
+		file := parser.ParseFile(source, token.Latest)
+		findings := (&UnusedImportsRule{Shared: &Shared{}}).Check(file, source, nil)
+		assertNoFindings(t, findings)
+	})
+
+	t.Run("finding spans the import's line", func(t *testing.T) {
+		source := "<?php\r\nuse App\\Models\\Post;\r\n"
+		file := parser.ParseFile(source, token.Latest)
+		findings := checker.Check(file, source, nil)
+		if len(findings) != 1 || findings[0].StartLine != 1 || findings[0].EndLine != 1 || findings[0].EndCol != len("use App\\Models\\Post;\r") {
+			t.Fatalf("expected the whole of line 1, got %+v", findings)
+		}
+	})
+
 	t.Run("severity is hint", func(t *testing.T) {
 		source := `<?php
 use App\Models\User;

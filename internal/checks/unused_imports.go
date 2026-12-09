@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/Tusk-PHP/lsp/internal/parser"
+	"github.com/Tusk-PHP/lsp/internal/php/lexer"
 	"github.com/Tusk-PHP/lsp/internal/rule"
 	"github.com/Tusk-PHP/lsp/internal/symbols"
 )
@@ -20,8 +21,8 @@ func (r *UnusedImportsRule) Check(file *parser.FileNode, source string, _ *symbo
 	if file == nil || len(file.Uses) == 0 {
 		return nil
 	}
-	result := r.Shared.parse(source)
-	refs := result.ImportReferences()
+	syntax := r.Shared.tree(source, file.Grammar)
+	refs := parser.ImportReferencesOf(source, syntax.tree, file.Uses, func() []lexer.Token { return r.Shared.lex(source) })
 
 	var findings []Finding
 	for _, u := range file.Uses {
@@ -30,8 +31,9 @@ func (r *UnusedImportsRule) Check(file *parser.FileNode, source string, _ *symbo
 		}
 
 		endCol := 0
-		if u.StartLine >= 0 && u.StartLine < len(result.Lines) {
-			endCol = len(result.Lines[u.StartLine])
+		if u.StartLine >= 0 && u.StartLine < len(syntax.lines) {
+			end, _ := syntax.lines.Offset(u.StartLine, len(source), len(source))
+			endCol = int(end - syntax.lines[u.StartLine])
 		}
 
 		findings = append(findings, Finding{
