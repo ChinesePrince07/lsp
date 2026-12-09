@@ -838,7 +838,6 @@ func TestAKeywordAfterAnArrowOnTheNextLineStartsTheNextStatement(t *testing.T) {
 		{method("$this->\n        try { y(); } finally {}"), token.Latest, "*ast.ExprStmt *ast.Try"},
 		{method("$this-> // note\n        return $x;"), token.Latest, "*ast.ExprStmt *ast.Return"},
 		{method("self::\n        return $x;"), token.Latest, "*ast.ExprStmt *ast.Return"},
-		{method("parent::\n        self::m();"), token.Latest, "*ast.ExprStmt *ast.ExprStmt"},
 		{method("$this->\n        return $x;"), token.PHP74, "*ast.ExprStmt *ast.Return"},
 	}
 	for _, c := range cases {
@@ -850,6 +849,41 @@ func TestAKeywordAfterAnArrowOnTheNextLineStartsTheNextStatement(t *testing.T) {
 			t.Errorf("%q on PHP %s: got %s, want %s (errors %v)", c.src, c.version, got, c.want, file.Errors)
 		}
 		checkTree(t, c.src, c.version)
+	}
+}
+
+func TestAClassAccessOnTheNextLineContinuesTheExpressionWhenItIsFinished(t *testing.T) {
+	method := func(body string) string {
+		return "<?php\nclass C extends B {\n    public function m() {\n        " + body + "\n    }\n}\n"
+	}
+	methodBody := func(f *ast.File) []ast.Stmt {
+		return f.Stmts[0].(*ast.ClassDecl).Members[0].(*ast.Method).Body.Stmts
+	}
+	cases := []struct {
+		body   string
+		errors int
+		want   string
+	}{
+		// Valid PHP: (Foo::BAR)::baz(), as php -l reads it.
+		{"echo Foo::\n        BAR::baz();", 0, "*ast.Echo"},
+		{"parent::\n        self::m();", 0, "*ast.ExprStmt"},
+		{"$x = Foo::\n        Bar::$prop;", 0, "*ast.ExprStmt"},
+		{"$x = Foo::\n        Bar::class;", 0, "*ast.ExprStmt"},
+		// Both unfinished, as while typing above another unfinished access.
+		{"parent::\n        self::", 2, "*ast.ExprStmt *ast.ExprStmt"},
+		// self::$x = 1 finishes the second access, as PHP reads it.
+		{"parent::\n        self::\n        $x = 1;", 1, "*ast.ExprStmt *ast.ExprStmt"},
+	}
+	for _, c := range cases {
+		src := method(c.body)
+		file := Parse(src, token.Latest)
+		if len(file.Errors) != c.errors {
+			t.Errorf("%q: want %d errors, got %v", c.body, c.errors, file.Errors)
+		}
+		if got := stmtTypes(methodBody(file)); got != c.want {
+			t.Errorf("%q: got %s, want %s (errors %v)", c.body, got, c.want, file.Errors)
+		}
+		checkTree(t, src, token.Latest)
 	}
 }
 

@@ -609,8 +609,31 @@ func (p *parser) keywordStartsNextStatement() bool {
 	return true
 }
 
+// classStartsNextStatement reports whether an unfinished `Foo::` is
+// followed, on a later line, by a class access that is unfinished too, as
+// when `parent::` is typed above `self::`. A later line that finishes its
+// own access, `Foo::` then `Bar::baz();`, is one valid expression to PHP,
+// `(Foo::Bar)::baz()`, and is read that way.
 func (p *parser) classStartsNextStatement() bool {
-	return p.onLaterLine() && p.peek() == token.Identifier && p.peekAt(1) == token.DoubleColon
+	if !p.onLaterLine() || p.peek() != token.Identifier || p.peekAt(1) != token.DoubleColon {
+		return false
+	}
+	name := p.pos + 2
+	if name >= len(p.toks) {
+		return true
+	}
+	gap := p.src[p.toks[name-1].End:p.toks[name].Start]
+	return strings.IndexByte(gap, '\n') >= 0 || !startsMemberName(p.toks[name].Kind)
+}
+
+// startsMemberName reports whether k can follow `::` in a finished access:
+// a name (keywords included), a variable, `class` or a `{` expression.
+func startsMemberName(k token.Kind) bool {
+	switch k {
+	case token.Identifier, token.Variable, token.Dollar, token.LeftBrace, token.Class:
+		return true
+	}
+	return k.IsSemiReserved()
 }
 
 func (p *parser) continuesMember(k token.Kind) bool {
