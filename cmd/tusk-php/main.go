@@ -18,6 +18,7 @@ import (
 	"github.com/Tusk-PHP/lsp/internal/introspect"
 	"github.com/Tusk-PHP/lsp/internal/lsp"
 	"github.com/Tusk-PHP/lsp/internal/parser"
+	"github.com/Tusk-PHP/lsp/internal/php/token"
 	"github.com/Tusk-PHP/lsp/internal/session"
 	"github.com/Tusk-PHP/lsp/internal/strict"
 	"github.com/Tusk-PHP/lsp/internal/symbols"
@@ -33,8 +34,16 @@ var (
 	transport  = flag.String("transport", "stdio", "Transport: stdio")
 	stdioMode  = flag.Bool("stdio", false, "Use stdio transport")
 	strictMode = flag.Bool("strict", false, "Strict mode: re-panic after recovering (also enabled via TUSK_STRICT env var)")
-	parseFile  = flag.String("parse", "", "Parse a PHP file and print its AST as JSON, then exit")
+	parseFile  = flag.String("parse", "", "Parse a PHP file and print its declarations as JSON, then exit")
 )
+
+// parseOutput is what -parse prints: the declarations the index reads from a
+// file, without the source text and the syntax tree they were read from.
+type parseOutput struct {
+	*parser.FileNode
+	Source *struct{} `json:",omitempty"`
+	Tree   *struct{} `json:",omitempty"`
+}
 
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "deps" {
@@ -76,10 +85,9 @@ func main() {
 			fmt.Fprintf(os.Stderr, "Error reading file: %v\n", err)
 			os.Exit(1)
 		}
-		result := parser.New().Parse(src)
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
-		if err := enc.Encode(result); err != nil {
+		if err := enc.Encode(parseOutput{FileNode: parser.ParseFile(src, token.Latest)}); err != nil {
 			fmt.Fprintf(os.Stderr, "Error encoding JSON: %v\n", err)
 			os.Exit(1)
 		}

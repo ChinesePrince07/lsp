@@ -15,7 +15,7 @@ This document is the map: what each part does and how a request flows through it
 | `tusk-php check` | Reports the diagnostics the server would show, as text or JSON, with baselines | [docs/command-line.md](docs/command-line.md) |
 | `tusk-php introspect` | Dumps what the server parsed and resolved for one file | |
 | `tusk-php deps` | Composer dependency usage (`deps unused` lists packages with no static reference) | |
-| `tusk-php -parse <file>` | Prints a file's AST as JSON | |
+| `tusk-php -parse <file>` | Prints the declarations the index reads from a file (namespaces, imports, classes, functions, constants, parse errors) as JSON | |
 
 Other flags: `--version`, `--log <file>`, `--strict` (re-panic after recovering, also `TUSK_STRICT`).
 
