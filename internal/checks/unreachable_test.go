@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/Tusk-PHP/lsp/internal/parser"
+	"github.com/Tusk-PHP/lsp/internal/php/ast"
 	"github.com/Tusk-PHP/lsp/internal/php/token"
 	"github.com/Tusk-PHP/lsp/internal/rule"
 )
@@ -290,6 +291,47 @@ func TestUnreachableCodeRuleInsideClosures(t *testing.T) {
 			findings := (&UnreachableCodeRule{}).Check(parser.ParseFile(source, token.Latest), source, nil)
 			if len(findings) != 1 || findings[0].StartLine != c.line || findings[0].EndLine != c.line {
 				t.Errorf("want one finding on line %d, got %+v", c.line, findings)
+			}
+		})
+	}
+}
+
+// The rule reads the syntax tree, so the statements it reports are the ones
+// PHP has, wherever the method's lines are.
+func TestUnreachableCodeRuleReadsStatements(t *testing.T) {
+	cases := map[string]struct {
+		source string
+		want   string // the text reported, "" for nothing
+	}{
+		"a method on one line": {
+			"<?php\nclass Foo {\n    public function bar() { return 1; echo 'dead'; }\n}\n",
+			"echo 'dead';",
+		},
+		"up to a goto label further down": {
+			"<?php\nfunction f($x) {\n    if ($x) {\n        goto done;\n    }\n    return;\n    echo 'dead';\n    $x = 1;\n    done:\n    echo 'reached';\n}\n",
+			"echo 'dead';\n    $x = 1;",
+		},
+		"a nested return in code already reported": {
+			"<?php\nfunction f() {\n    return;\n    if ($x) {\n        return;\n        echo 'dead';\n    }\n}\n",
+			"if ($x) {\n        return;\n        echo 'dead';\n    }",
+		},
+		"exit in parentheses": {
+			"<?php\nfunction f() {\n    (exit);\n    echo 'reached';\n}\n",
+			"",
+		},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			findings := (&UnreachableCodeRule{}).Check(parser.ParseFile(c.source, token.Latest), c.source, nil)
+			var got []string
+			lines := ast.NewLines(c.source)
+			for _, f := range findings {
+				from, _ := lines.Offset(f.StartLine, f.StartCol, len(c.source))
+				to, _ := lines.Offset(f.EndLine, f.EndCol, len(c.source))
+				got = append(got, c.source[from:to])
+			}
+			if c.want == "" && len(got) != 0 || c.want != "" && (len(got) != 1 || got[0] != c.want) {
+				t.Errorf("reported %q, want %q", got, c.want)
 			}
 		})
 	}
