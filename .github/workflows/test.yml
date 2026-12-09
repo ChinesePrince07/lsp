@@ -101,9 +101,16 @@ jobs:
       - name: Build
         run: go build ./...
 
+      # The lexer and parser reference tests compare against each PHP listed
+      # in TUSK_PHP_TOKENIZERS: the runner's 8.4, and 7.4, 8.0, 8.5 and 8.6
+      # from their images.
+      - name: Pull the reference PHP images
+        run: for v in 7.4 8.0 8.5 8.6; do docker pull --quiet php:$v-cli; done
+
       - name: Test
         env:
-          TUSK_PHP_TOKENIZERS: php;docker run --rm -i -v /tmp:/tmp:ro php:7.4-cli php
+          TUSK_PHP_TOKENIZERS: >-
+            php;docker run --rm -i -v /tmp:/tmp:ro php:7.4-cli php;docker run --rm -i -v /tmp:/tmp:ro php:8.0-cli php;docker run --rm -i -v /tmp:/tmp:ro php:8.5-cli php;docker run --rm -i -v /tmp:/tmp:ro php:8.6-cli php
         run: go test -v -race -timeout 600s -coverprofile=coverage.out -covermode=atomic ./...
 
       - name: Upload coverage to Codecov
