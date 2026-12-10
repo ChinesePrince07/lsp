@@ -95,7 +95,6 @@ src/Symfony/Bridge/PhpUnit/SymfonyExtension.php	unknown-class	Unknown class 'Gro
 src/Symfony/Bridge/PhpUnit/SymfonyExtension.php	unknown-class	Unknown class 'SkippedSubscriber'
 src/Symfony/Bridge/PhpUnit/SymfonyExtension.php	unknown-class	Unknown class 'TestMethod'
 src/Symfony/Bridge/PhpUnit/TextUI/Command.php	unknown-class	Unknown class 'PHPUnit\Runner\Version'
-src/Symfony/Bridge/PhpUnit/bootstrap.php	undefined-variable	Undefined variable $fileIdentifier
 src/Symfony/Bridge/Twig/Form/TwigRendererEngine.php	argument-count-mismatch	Too few arguments to unwrap(): 0 passed, at least 1 required
 src/Symfony/Bundle/FrameworkBundle/Command/AboutCommand.php	unknown-member	Unknown member 'getKernel' on 'Application'
 src/Symfony/Bundle/FrameworkBundle/Command/AbstractConfigCommand.php	unknown-member	Unknown member 'getKernel' on 'Application'

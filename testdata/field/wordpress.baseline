@@ -23,9 +23,6 @@ src/wp-admin/includes/class-wp-internal-pointers.php	unused-private-method	Priva
 src/wp-admin/includes/class-wp-list-table.php	unused-variable	Variable $abbr is assigned but never read
 src/wp-admin/includes/class-wp-list-table.php	unused-variable	Variable $desc_first is assigned but never read
 src/wp-admin/includes/class-wp-site-health.php	unused-variable	Variable $errors is assigned but never read
-src/wp-admin/includes/edit-tag-messages.php	undefined-variable	Undefined variable $taxonomy
-src/wp-admin/includes/edit-tag-messages.php	undefined-variable	Undefined variable $taxonomy
-src/wp-admin/includes/edit-tag-messages.php	undefined-variable	Undefined variable $taxonomy
 src/wp-admin/includes/edit-tag-messages.php	unused-variable	Variable $message is assigned but never read
 src/wp-admin/includes/file.php	unused-variable	Variable $wp_file_descriptions is assigned but never read
 src/wp-admin/includes/media.php	undefined-variable	Undefined variable $num_posts
