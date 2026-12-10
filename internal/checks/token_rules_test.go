@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/Tusk-PHP/lsp/internal/parser"
+	"github.com/Tusk-PHP/lsp/internal/php/lexer"
 	"github.com/Tusk-PHP/lsp/internal/php/token"
 )
 
@@ -84,7 +85,8 @@ func TestUndefinedVariableInASnippetWithoutAnOpenTag(t *testing.T) {
 
 func TestPlainViewStopsAtHaltCompiler(t *testing.T) {
 	source := "<?php\necho $missing;\n__halt_compiler();\n<p>data, not output</p>"
-	if got := undefinedIn(source); strings.Join(got, "|") != "Undefined variable $missing" {
-		t.Errorf("the data after __halt_compiler() doesn't make a view: got %q", got)
+	file := parser.ParseFile(source, token.Latest)
+	if isPlainView(file, source, lexer.Lex(source, token.Latest)) {
+		t.Error("the data after __halt_compiler() doesn't make a view")
 	}
 }

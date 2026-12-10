@@ -16,7 +16,7 @@ import (
 // with no open tag is a snippet, PHP throughout, and the data after
 // __halt_compiler() is never written.
 func isPlainView(file *parser.FileNode, source string, tokens []lexer.Token) bool {
-	if file != nil && len(file.Classes)+len(file.Interfaces)+len(file.Traits)+len(file.Enums) > 0 {
+	if !declaresNoTypes(file) {
 		return false
 	}
 	opened, html := false, false
@@ -48,4 +48,10 @@ func hasText(s string) bool {
 		}
 	}
 	return false
+}
+
+// declaresNoTypes reports whether a file declares no class, interface, trait
+// or enum, as a template, a view or a script does.
+func declaresNoTypes(file *parser.FileNode) bool {
+	return file == nil || len(file.Classes)+len(file.Interfaces)+len(file.Traits)+len(file.Enums) == 0
 }

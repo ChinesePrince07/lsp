@@ -43,7 +43,7 @@ func EditRules(opts NativeRulesOptions, shared *checks.Shared) []checks.Rule {
 		&checks.UnusedPrivateRule{Shared: shared},
 		&checks.UnreachableCodeRule{Shared: shared},
 		&checks.RedundantUnionRule{},
-		&checks.UndefinedVariableRule{IncludedFile: opts.IncludedFile, Shared: shared},
+		&checks.UndefinedVariableRule{IncludedFile: opts.IncludedFile, BladeView: opts.BladePHP, Shared: shared},
 	)
 	if !opts.BladePHP {
 		rules = append(rules, &checks.UnusedVariableRule{Shared: shared})

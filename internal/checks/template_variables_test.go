@@ -26,8 +26,10 @@ function helper() {
 $cb = function () { return $escaper; };
 `
 
-// The same code with no HTML: an ordinary script, not a view.
+// The same code with no HTML in a file that also declares a class: not a
+// template, so its top level is checked.
 const magentoScript = `<?php
+final class Helper {}
 $items = $block->getItems();
 $label = fn ($item) => $escaper->escapeHtml( $item->getName() );
 foreach ( $items as $item ) {
@@ -64,9 +66,9 @@ func TestUndefinedVariableInIncludedTemplate(t *testing.T) {
 	}
 }
 
-func TestUndefinedVariableInOrdinaryFileStillReportsTopLevel(t *testing.T) {
+func TestUndefinedVariableInAClassFileStillReportsTopLevel(t *testing.T) {
 	got := undefinedNames(t, magentoScript, false)
 	if got["$block"] < 3 || got["$escaper"] < 2 {
-		t.Errorf("a normal file should report top-level $block and $escaper, got %v", got)
+		t.Errorf("a class file should report top-level $block and $escaper, got %v", got)
 	}
 }

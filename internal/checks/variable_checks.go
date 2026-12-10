@@ -24,6 +24,11 @@ type UndefinedVariableRule struct {
 	// by the includer, so they aren't reported there. Functions and closures
 	// in the file are still checked.
 	IncludedFile bool
+	// BladeView marks the PHP compiled from a Blade view. Which variables it
+	// receives is known from its renders (or it is an IncludedFile when they
+	// aren't all known), so it isn't taken for a template that is PHP
+	// throughout.
+	BladeView bool
 	// Shared, when set, shares the file's parse with the other rules.
 	Shared *Shared
 }
@@ -34,7 +39,7 @@ func (r *UndefinedVariableRule) Check(file *parser.FileNode, source string, inde
 	if file == nil {
 		return nil
 	}
-	return checkUndefinedVariables(file, source, outArgChecker(file, index), r.IncludedFile, r.Shared)
+	return checkUndefinedVariables(file, source, outArgChecker(file, index), r.IncludedFile, r.BladeView, r.Shared)
 }
 
 // UnusedVariableRule flags local variable assignments with no subsequent read.
@@ -104,7 +109,7 @@ func argIsReference(params []symbols.ParamInfo, arg int, complete bool) bool {
 }
 
 // checkUndefinedVariables detects reads of undefined variables.
-func checkUndefinedVariables(file *parser.FileNode, source string, outArg func(scope.OutArgument) bool, includedFile bool, shared *Shared) []Finding {
+func checkUndefinedVariables(file *parser.FileNode, source string, outArg func(scope.OutArgument) bool, includedFile, bladeView bool, shared *Shared) []Finding {
 	doc := (&scope.Collector{OutArg: outArg}).Collect(source)
 	if doc == nil {
 		return nil
@@ -135,6 +140,22 @@ func checkUndefinedVariables(file *parser.FileNode, source string, outArg func(s
 	// A plain PHP view gets its top-level variables from whatever includes
 	// it, just like a .phtml template.
 	includedFile = includedFile || isPlainView(file, source, shared.lex(source))
+	// A file that declares no class, interface, trait or enum may be a
+	// template that is PHP throughout, rendered by code that extract()s its
+	// variables before including it (wc_get_template(), load_template()). A
+	// top-level read of a variable such a file never assigns there may come
+	// from the includer, so it isn't reported. Passing a variable to a call
+	// that may write to it, or appending to it, doesn't show that the file
+	// sets it: the includer may have.
+	var assignedAtTop map[string]bool
+	if !includedFile && !bladeView && declaresNoTypes(file) {
+		assignedAtTop = make(map[string]bool)
+		for _, b := range doc.Bindings {
+			if inIncluderScope(b.Scope) && (b.Kind != scope.BindingImplicit || len(b.Writes) > 0) {
+				assignedAtTop[b.Name] = true
+			}
+		}
+	}
 
 	var findings []Finding
 	for ti, tok := range code.tokens {
@@ -150,6 +171,9 @@ func checkUndefinedVariables(file *parser.FileNode, source string, outArg func(s
 		}
 		pos := code.position(ti)
 		if includedFile && inIncluderScope(doc.ScopeAt(pos)) {
+			continue
+		}
+		if assignedAtTop != nil && !assignedAtTop[name] && inIncluderScope(doc.ScopeAt(pos)) {
 			continue
 		}
 		// Skip variables in scopes that reach their variables by name.

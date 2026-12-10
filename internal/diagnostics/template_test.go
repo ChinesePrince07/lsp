@@ -9,7 +9,9 @@ import (
 )
 
 func TestAnalyzeTreatsPHTMLAsIncludedTemplate(t *testing.T) {
-	src := "<?php\necho $block->getTitle();\n"
+	// A file that declares a class isn't a template, so the .php half reports
+	// the read; the .phtml half is a template whatever it declares.
+	src := "<?php\nclass Title {}\necho $block->getTitle();\n"
 	p := NewProvider(symbols.NewIndex(), "none", "/tmp", nil, config.DefaultConfig())
 	count := func(uri string) int {
 		n := 0
