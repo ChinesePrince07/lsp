@@ -242,7 +242,7 @@ func applyDocTags(doc *DocBlock, tags []DocTag) {
 			doc.Return = parseDocReturn(v)
 			returns = append(returns, v)
 		case "var":
-			doc.Vars = append(doc.Vars, parseDocParam(v))
+			doc.Vars = append(doc.Vars, parseDocVar(v))
 			vars = append(vars, v)
 		case "throws":
 			doc.Throws = append(doc.Throws, parseDocThrow(v))

@@ -201,3 +201,41 @@ func TestGlobalVarDocComment(t *testing.T) {
 		t.Errorf("$tab = %q, want string", got)
 	}
 }
+
+// Magento templates write @var name first: `@var $block \Type` in the file's
+// doc comment, and `<?php /** @var $_product \Type */ ?>` before a foreach.
+func TestTemplateVarDocCommentNameFirst(t *testing.T) {
+	src := "<?php\n" +
+		"/**\n * @var $block \\App\\Block\n * @var $escaper Escaper\n */\n" +
+		"?>\n" +
+		"<h1><?= $block->title() ?></h1>\n" +
+		"<?php /** @var $_product \\App\\Product */ ?>\n" +
+		"<?php foreach ($block->products() as $_product): ?>\n" +
+		"<li><?= $escaper->escapeHtml($_product->name()) ?></li>\n" +
+		"<?php endforeach; ?>\n" +
+		"<?php /** @var $note the note to show */ ?>\n" +
+		"<p><?= $note ?></p>\n"
+	idx := symbols.NewIndex()
+	idx.IndexFile("file:///App.php", "<?php\nnamespace App;\nclass Block { public function title(): string { return ''; } public function products(): array { return []; } }\nclass Product { public function name(): string { return ''; } }\n")
+	idx.IndexFile("file:///Escaper.php", "<?php\nclass Escaper { public function escapeHtml(string $s): string { return $s; } }\n")
+	idx.IndexFile("file:///list.phtml", src)
+	r := NewResolver(idx)
+	file := parser.ParseFile(src, token.Latest)
+	lines := SplitLines(src)
+	at := func(line int, v string) string {
+		return r.ResolveVariableTypeTyped(v, lines, textpos.Position{Line: line, Character: strings.LastIndex(lines[line], v) + 2}, file).FullString()
+	}
+	if got := at(6, "$block"); got != `App\Block` {
+		t.Errorf("$block = %q, want App\\Block", got)
+	}
+	if got := at(9, "$_product"); got != `App\Product` {
+		t.Errorf("$_product = %q, want App\\Product", got)
+	}
+	if got := at(9, "$escaper"); got != "Escaper" {
+		t.Errorf("$escaper = %q, want Escaper", got)
+	}
+	// A description after the name types nothing.
+	if got := at(12, "$note"); got != "" {
+		t.Errorf("$note = %q, want nothing", got)
+	}
+}

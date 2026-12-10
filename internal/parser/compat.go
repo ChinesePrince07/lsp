@@ -463,6 +463,53 @@ func parseDocParam(value string) DocParam {
 	return p
 }
 
+// parseDocVar parses "@var Type [$name] Description", and also the
+// name-first order "@var $name Type" that Magento templates and PhpStorm
+// use. In that order the word after the name is the type when it can only be
+// one: a qualified name or a type with syntax of its own (\Foo\Bar,
+// Foo|null, array<int, Foo>), or a single word that ends the tag (Product,
+// int). Anything else after the name stays the description, so "@var $x the
+// current row" types nothing.
+func parseDocVar(value string) DocParam {
+	value = strings.TrimSpace(value)
+	if !strings.HasPrefix(value, "$") {
+		return parseDocParam(value)
+	}
+	name := strings.Fields(value)[0]
+	typ, description := types.ExtractDocTypeString(value[len(name):])
+	if !startsDocType(typ) || !(strings.ContainsAny(typ, "\\|&?<[{(") || description == "" && isDocWord(typ)) {
+		return parseDocParam(value)
+	}
+	p := DocParam{Name: name, Type: typ, Description: description}
+	p.ParsedType = parseDocTypeExprPtr(typ)
+	if p.ParsedType == nil {
+		return parseDocParam(value)
+	}
+	return p
+}
+
+// startsDocType reports whether s starts the way a type does: with a name, a
+// leading backslash or a nullable ?, not with prose like "(optional)".
+func startsDocType(s string) bool {
+	if s == "" {
+		return false
+	}
+	c := s[0]
+	return c == '\\' || c == '?' || c == '_' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= 0x80
+}
+
+// isDocWord reports whether s is a single name-like word: letters, digits,
+// underscores and the dashes PHPDoc keywords use (non-empty-string).
+func isDocWord(s string) bool {
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if !(c == '_' || c == '-' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c >= 0x80) {
+			return false
+		}
+	}
+	return s != "" && s[0] != '-' && !(s[0] >= '0' && s[0] <= '9')
+}
+
 // parseDocReturn parses "@return Type Description" into structured DocReturn.
 // Uses ExtractDocTypeString to correctly handle complex types like array{key: string}.
 func parseDocReturn(value string) DocReturn {
