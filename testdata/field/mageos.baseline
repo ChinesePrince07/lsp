@@ -425,12 +425,6 @@ vendor/mage-os/module-customer-graph-ql/Model/Resolver/DeleteCustomerAddress.php
 vendor/mage-os/module-customer-graph-ql/Model/Resolver/ResendConfirmationEmail.php	argument-count-mismatch	Too few arguments to resendConfirmation(): 1 passed, at least 2 required
 vendor/mage-os/module-customer-graph-ql/Plugin/ClearCustomerSessionAfterRequest.php	unused-import	Unused import 'Magento\Framework\Exception\LocalizedException'
 vendor/mage-os/module-customer-graph-ql/Plugin/ClearCustomerSessionAfterRequest.php	unused-import	Unused import 'Magento\Framework\Exception\NoSuchEntityException'
-vendor/mage-os/module-customer-import-export/Model/Import/Customer.php	unknown-member	Unknown member 'getBackend' on 'Attribute'
-vendor/mage-os/module-customer-import-export/Model/Import/Customer.php	unknown-member	Unknown member 'getBackend' on 'Attribute'
-vendor/mage-os/module-customer-import-export/Model/Import/Customer.php	unknown-member	Unknown member 'getBackendModel' on 'Attribute'
-vendor/mage-os/module-customer-import-export/Model/Import/Customer.php	unknown-member	Unknown member 'getFrontendInput' on 'Attribute'
-vendor/mage-os/module-customer-import-export/Model/Import/Customer.php	unknown-member	Unknown member 'getFrontendInput' on 'Attribute'
-vendor/mage-os/module-customer-import-export/Model/Import/Customer.php	unknown-member	Unknown member 'setBackendModel' on 'Attribute'
 vendor/mage-os/module-customer-import-export/Model/ResourceModel/Import/Address/Storage.php	unused-import	Unused import 'Magento\Framework\DataObject'
 vendor/mage-os/module-customer/Api/AccountManagementInterface.php	unused-import	Unused import 'Magento\Framework\Exception\LocalizedException'
 vendor/mage-os/module-customer/Block/Account/AuthenticationPopup.php	unused-import	Unused import 'Magento\Customer\Model\Context'
