@@ -644,6 +644,12 @@ func yamlServiceReference(value string) (string, bool) {
 
 func normalizeYAMLScalar(s string) string {
 	s = strings.TrimSpace(s)
+	if len(s) > 0 && (s[0] == '\'' || s[0] == '"') {
+		if decoded, ok := decodeYAMLQuotedScalar(s); ok {
+			return decoded
+		}
+	}
+	// Keep the best-effort value while a quoted scalar is incomplete or invalid.
 	if idx := strings.Index(s, " #"); idx >= 0 {
 		s = strings.TrimSpace(s[:idx])
 	}

@@ -62,6 +62,41 @@ func concreteOf(ca *ContainerAnalyzer, abstract string) string {
 	return ""
 }
 
+func TestSymfonyServicesYAMLDecodesQuotedScalars(t *testing.T) {
+	root := t.TempDir()
+	writeProjectFile(t, root, "config/services.yaml", `services:
+    "app.\u006dailer":
+        class: "App\\Mailer" # default mailer
+        tags:
+            - 'mailer''s transport'
+            - "smtp \"default\" # primary"
+    app.contact:
+        alias: "app.\x6dailer"
+    app.unicode:
+        class: "App\x5cCaf\xe9\U00000053ervice"
+    app.literal:
+        class: 'App\PlainMailer'
+`)
+	ca := NewContainerAnalyzer(symbols.NewIndex(), root, "symfony")
+	if err := ca.Analyze(); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]string{"app.mailer": `App\Mailer`, "app.unicode": `App\CaféService`, "app.literal": `App\PlainMailer`} {
+		if got := concreteOf(ca, id); got != want {
+			t.Errorf("%s = %q, want %q", id, got, want)
+		}
+	}
+	if b := ca.ResolveDependency("app.contact"); b == nil || b.Concrete != `App\Mailer` {
+		t.Errorf("contact resolves to %+v, want App\\Mailer", b)
+	}
+	if b := ca.LookupBinding("app.mailer"); b != nil {
+		want := []string{"mailer's transport", `smtp "default" # primary`}
+		if !slices.Equal(b.Tags, want) {
+			t.Errorf("mailer tags = %q, want %q", b.Tags, want)
+		}
+	}
+}
+
 func TestUpdateIgnoresFilesTheBindingsAreNotReadFrom(t *testing.T) {
 	root := t.TempDir()
 	writeProjectFile(t, root, "app/Providers/AppServiceProvider.php", laravelProvider("AppServiceProvider", "payments", `App\Stripe`))
