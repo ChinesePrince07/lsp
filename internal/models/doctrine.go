@@ -76,7 +76,6 @@ var doctrineRelationKinds = []string{"OneToOne", "OneToMany", "ManyToOne", "Many
 type doctrineEntity struct {
 	class      *parser.ClassNode
 	fqn        string
-	resolve    func(string) string
 	repository string
 }
 
@@ -94,13 +93,10 @@ func doctrineEntities(file *parser.FileNode) []doctrineEntity {
 	if file == nil {
 		return nil
 	}
-	resolve := func(name string) string {
-		return resolveWithUses(name, file.Namespace, file.Uses)
-	}
 	var entities []doctrineEntity
 	for i := range file.Classes {
 		cls := &file.Classes[i]
-		entity := doctrineEntity{class: cls, fqn: cls.FullName, resolve: resolve}
+		entity := doctrineEntity{class: cls, fqn: cls.FullName}
 		if attr := entity.attribute(cls.Attributes, "Entity"); attr != nil {
 			entity.repository = entity.classArgument(attr.Args, "repositoryClass", 0, parser.StringLiteral)
 		} else if args, ok := entity.annotation(cls.DocComment, "Entity"); ok {
@@ -115,7 +111,7 @@ func doctrineEntities(file *parser.FileNode) []doctrineEntity {
 
 func (e doctrineEntity) attribute(attrs []parser.AttributeDef, kind string) *parser.AttributeDef {
 	for i := range attrs {
-		if strings.EqualFold(e.resolve(attrs[i].Name), doctrineMapping+kind) {
+		if strings.EqualFold(e.class.Namespace.ResolveClassName(attrs[i].Name), doctrineMapping+kind) {
 			return &attrs[i]
 		}
 	}
@@ -125,14 +121,14 @@ func (e doctrineEntity) attribute(attrs []parser.AttributeDef, kind string) *par
 func (e doctrineEntity) annotation(doc, kind string) (parser.AttributeArgs, bool) {
 	return findDocAnnotation(doc, func(name string) bool {
 		short := name[strings.LastIndexByte(name, '\\')+1:]
-		return strings.EqualFold(short, kind) && strings.EqualFold(e.resolve(name), doctrineMapping+kind)
+		return strings.EqualFold(short, kind) && strings.EqualFold(e.class.Namespace.ResolveClassName(name), doctrineMapping+kind)
 	})
 }
 
 func (e doctrineEntity) classArgument(args parser.AttributeArgs, name string, position int, unquote func(string) (string, bool)) string {
 	value, _ := args.Get(name, position)
 	if class, ok := strings.CutSuffix(value, "::class"); ok {
-		return e.resolve(class)
+		return e.class.Namespace.ResolveClassName(class)
 	}
 	class, ok := unquote(value)
 	if !ok || class == "" {
@@ -216,7 +212,7 @@ func analyzeDoctrineSource(index *symbols.Index, rootPath, uri, source string) {
 			continue
 		}
 		if !analyzeDoctrineAttributes(index, sym, entity) {
-			analyzeDoctrineXML(index, sym, rootPath, entity.fqn, entity.class, entity.resolve)
+			analyzeDoctrineXML(index, sym, rootPath, entity.fqn, entity.class)
 		}
 		if repoFQN := entity.repository; repoFQN != "" {
 			injectRepositoryMagicMethods(index, repoFQN, entity.fqn, sym)
@@ -358,7 +354,7 @@ func injectRepositoryMagicMethods(index *symbols.Index, repoFQN, entityFQN strin
 // --- XML Mapping Fallback ---
 
 // analyzeDoctrineXML looks for XML mapping files in config/doctrine/ and parses them.
-func analyzeDoctrineXML(index *symbols.Index, entitySym *symbols.Symbol, rootPath, entityFQN string, cls *parser.ClassNode, resolve func(string) string) {
+func analyzeDoctrineXML(index *symbols.Index, entitySym *symbols.Symbol, rootPath, entityFQN string, cls *parser.ClassNode) {
 	if rootPath == "" {
 		return
 	}
@@ -379,7 +375,7 @@ func analyzeDoctrineXML(index *symbols.Index, entitySym *symbols.Symbol, rootPat
 				continue
 			}
 			xmlPath := filepath.Join(dir, entry.Name())
-			parseDoctrineXMLMapping(index, entitySym, entityFQN, xmlPath, resolve)
+			parseDoctrineXMLMapping(index, entitySym, entityFQN, xmlPath, cls.Namespace.ResolveClassName)
 		}
 	}
 }

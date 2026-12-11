@@ -102,6 +102,40 @@ class Helper
 	}
 }
 
+func TestDoctrineRelationsUseImportsFromTheirNamespaceBlock(t *testing.T) {
+	idx, root := setupDoctrineIndex(t, `<?php
+namespace App\Sales {
+    use Doctrine\ORM\Mapping as ORM;
+    use App\Customer as Counterparty;
+
+    #[ORM\Entity]
+    class Order {
+        #[ORM\ManyToOne(targetEntity: Counterparty::class)]
+        private $customer;
+    }
+}
+
+namespace App\Billing {
+    use Doctrine\ORM\Mapping as ORM;
+    use App\Vendor as Counterparty;
+
+    #[ORM\Entity]
+    class Invoice {
+        #[ORM\ManyToOne(targetEntity: Counterparty::class)]
+        private $vendor;
+    }
+}
+`)
+	var relations []string
+	for _, relation := range ModelRelations(idx, root, "symfony") {
+		relations = append(relations, relation.SourceModel+"."+relation.MethodName+" → "+relation.TargetModel)
+	}
+	want := "App\\Billing\\Invoice.vendor → App\\Vendor\nApp\\Sales\\Order.customer → App\\Customer"
+	if got := strings.Join(relations, "\n"); got != want {
+		t.Errorf("relations:\n%s\nwant:\n%s", got, want)
+	}
+}
+
 // Each property reads only its own attributes: the #[ORM\Id] on $id doesn't
 // make the next property read-only, and a relation right after a column is
 // still a relation.
