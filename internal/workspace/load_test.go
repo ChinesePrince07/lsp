@@ -68,6 +68,41 @@ func TestLoadReportsARoutesDirectoryItCannotLookAt(t *testing.T) {
 	}
 }
 
+func TestLoadIndexesWordPressExtensionVendors(t *testing.T) {
+	for _, rootComposer := range []bool{false, true} {
+		t.Run("root composer.json="+strconv.FormatBool(rootComposer), func(t *testing.T) {
+			const plugin = "wp-content/plugins/shop/"
+			const theme = "wp-content/themes/storefront/"
+			const installed = `{"packages": [{"name": "acme/lib", "install-path": "../acme/lib", "autoload": {"classmap": ["src/"]}}]}`
+			files := map[string]string{
+				plugin + "vendor/composer/installed.json":   installed,
+				plugin + "vendor/acme/lib/src/Cart.php":     "<?php namespace Acme; class Cart {}",
+				theme + "vendor/composer/installed.json":    installed,
+				theme + "vendor/acme/lib/src/Catalog.php":   "<?php namespace Acme; class Catalog {}",
+				"other/shop/vendor/composer/installed.json": installed,
+				"other/shop/vendor/acme/lib/src/Order.php":  "<?php namespace Acme; class Order {}",
+			}
+			if rootComposer {
+				files["composer.json"] = `{}`
+			}
+			ws, root := newLoadWorkspace(t, "none", files)
+			if err := ws.Load(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			for _, path := range []string{plugin + "vendor/acme/lib/src/Cart.php", theme + "vendor/acme/lib/src/Catalog.php"} {
+				uri := symbols.PathToURI(filepath.Join(root, filepath.FromSlash(path)))
+				want := !rootComposer
+				if vendor, indexed := ws.IsVendorFile(uri), ws.Index.HasFile(uri); vendor != want || indexed != want {
+					t.Errorf("%s: IsVendorFile = %t, HasFile = %t, want both %t", path, vendor, indexed, want)
+				}
+			}
+			if ws.Index.HasFile(symbols.PathToURI(filepath.Join(root, "other", "shop", "vendor", "acme", "lib", "src", "Order.php"))) {
+				t.Error("indexed a vendor outside the WordPress extension directories")
+			}
+		})
+	}
+}
+
 func TestVendorStatePathsAreWhatComposerWritesOnInstall(t *testing.T) {
 	ws, root := newLoadWorkspace(t, "none", nil)
 	want := []string{filepath.Join(root, "composer.lock"), filepath.Join(root, "vendor", "composer", "installed.json")}

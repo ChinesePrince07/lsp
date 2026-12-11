@@ -44,6 +44,35 @@ func TestRefreshAfterComposerInstallReindexesTheVendorFiles(t *testing.T) {
 	}
 }
 
+func TestRefreshReindexesWordPressExtensionVendors(t *testing.T) {
+	const extension = "wp-content/plugins/shop"
+	const manifest = extension + "/vendor/composer/installed.json"
+	ws, root := newRefreshWorkspace(t, nil, nil)
+	writeFiles(t, root, map[string]string{
+		manifest: `{"packages": [{"name": "acme/lib", "install-path": "../acme/lib", "autoload": {"classmap": ["src/"]}}]}`,
+		extension + "/vendor/acme/lib/src/Cart.php": "<?php namespace Acme; class Cart {}",
+	})
+	if out := refreshPaths(t, ws, root, manifest); !out.Vendor || out.VendorFiles != 1 || ws.Index.Lookup(`Acme\Cart`) == nil {
+		t.Fatalf("installing a plugin indexes its dependency: %+v", out)
+	}
+	writeFiles(t, root, map[string]string{"composer.json": `{}`})
+	if out := refreshPaths(t, ws, root, "composer.json"); !out.Vendor || ws.Index.Lookup(`Acme\Cart`) != nil {
+		t.Fatalf("adding a root manifest disables extension vendor discovery: %+v", out)
+	}
+	if err := os.Remove(filepath.Join(root, "composer.json")); err != nil {
+		t.Fatal(err)
+	}
+	if out := refreshPaths(t, ws, root, "composer.json"); !out.Vendor || ws.Index.Lookup(`Acme\Cart`) == nil {
+		t.Fatalf("removing the root manifest restores extension vendor discovery: %+v", out)
+	}
+	if err := os.RemoveAll(filepath.Join(root, filepath.FromSlash(extension))); err != nil {
+		t.Fatal(err)
+	}
+	if out := refreshPaths(t, ws, root, manifest); !out.Vendor || ws.Index.Lookup(`Acme\Cart`) != nil {
+		t.Fatalf("removing a plugin removes its dependency from the index: %+v", out)
+	}
+}
+
 func TestIndexComposerDependenciesSkipsAutoloadFilesThatAreMissing(t *testing.T) {
 	root := t.TempDir()
 	for name, content := range map[string]string{

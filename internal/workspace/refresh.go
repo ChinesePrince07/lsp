@@ -54,11 +54,11 @@ var vendorStateFiles = []string{"composer.lock", "vendor/composer/installed.json
 var composerStateFiles = append([]string{composerManifest}, vendorStateFiles...)
 
 func (ws *Bootstrapped) ComposerStatePaths() []string {
-	return ws.rootPaths(composerStateFiles)
+	return append(ws.rootPaths([]string{composerManifest}), ws.VendorStatePaths()...)
 }
 
 func (ws *Bootstrapped) VendorStatePaths() []string {
-	return ws.rootPaths(vendorStateFiles)
+	return append(ws.rootPaths(vendorStateFiles), ws.wordpressVendorManifests()...)
 }
 
 func (ws *Bootstrapped) rootPaths(names []string) []string {
@@ -90,8 +90,7 @@ func (ws *Bootstrapped) Refresh(r Refresh) (Refreshed, error) {
 	var errs []error
 	manifest := filepath.Join(ws.RootPath, composerManifest)
 	configPath := ws.ConfigPath()
-	composerState := ws.ComposerStatePaths()
-	vendorState := ws.VendorStatePaths()
+	vendorState := ws.rootPaths(vendorStateFiles)
 	paths := make([]string, len(r.Paths))
 	profile := r.Profile
 	for i, path := range r.Paths {
@@ -112,9 +111,15 @@ func (ws *Bootstrapped) Refresh(r Refresh) (Refreshed, error) {
 	for _, path := range paths {
 		switch {
 		case path == configPath:
-		case slices.Contains(composerState, path):
+		case path == manifest:
 			out.Composer = true
-			out.Vendor = out.Vendor || slices.Contains(vendorState, path)
+			// Creating or removing the root manifest switches WordPress vendor discovery.
+			if info, err := os.Stat(filepath.Join(ws.RootPath, "wp-content")); err == nil && info.IsDir() {
+				out.Vendor = true
+			}
+		case slices.Contains(vendorState, path), ws.isWordPressVendorManifest(path):
+			out.Composer = true
+			out.Vendor = true
 		default:
 			found, err := ws.sourcesAt(path)
 			if err != nil {

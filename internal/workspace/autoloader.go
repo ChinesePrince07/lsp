@@ -16,7 +16,7 @@ func (ws *Bootstrapped) autoload() []composer.AutoloadEntry {
 	ws.autoloadMu.Lock()
 	defer ws.autoloadMu.Unlock()
 	if !ws.autoloadRead {
-		ws.autoloadEntries = composer.GetAutoloadPaths(ws.RootPath)
+		ws.autoloadEntries = ws.appendWordPressAutoload(composer.GetAutoloadPaths(ws.RootPath))
 		ws.autoloadRead = true
 	}
 	return ws.autoloadEntries
